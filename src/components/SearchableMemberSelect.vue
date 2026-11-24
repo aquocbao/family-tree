@@ -195,6 +195,8 @@ watch(
 }
 
 .dropdown {
+  animation: dropdown-in 0.16s var(--ease-out, ease) backwards;
+  transform-origin: top center;
   position: absolute;
   z-index: 20;
   top: calc(100% + 4px);
@@ -232,6 +234,13 @@ watch(
 @media (max-width: 640px) {
   .searchable-input {
     font-size: 16px; /* prevents iOS zoom on focus */
+  }
+}
+
+@keyframes dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
   }
 }
 </style>

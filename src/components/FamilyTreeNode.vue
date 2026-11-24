@@ -314,6 +314,7 @@ const toggleExpanded = async (): Promise<void> => {
         :aria-expanded="isExpanded"
         @click="toggleExpanded"
       >
+        <span class="toggle-icon" :class="{ 'is-open': isExpanded }" aria-hidden="true">▾</span>
         {{ isExpanded ? 'Thu gọn' : 'Mở rộng' }}
       </button>
     </div>
@@ -435,6 +436,31 @@ const toggleExpanded = async (): Promise<void> => {
 
 .toggle:hover {
   background: #fbe9bf;
+  box-shadow: 0 2px 8px rgba(122, 29, 22, 0.15);
+}
+
+/* ▸ closed, ▾ open */
+.toggle-icon {
+  display: inline-block;
+  margin-right: 0.2rem;
+  transform: rotate(-90deg);
+  transition: transform 0.25s var(--ease-spring, ease);
+}
+
+.toggle-icon.is-open {
+  transform: none;
+}
+
+/* a branch fades in when it is opened (opacity only: FamilyTree measures the layout for its SVG lines) */
+.children,
+.children-groups {
+  animation: branch-in 0.35s ease backwards;
+}
+
+@keyframes branch-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .children {

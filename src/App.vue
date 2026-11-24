@@ -212,7 +212,12 @@ const COUPLET_LEFT = {
 const appHeaderRef = ref<HTMLElement | null>(null)
 const headerBandRef = ref<HTMLElement | null>(null)
 const coupletSpacerRef = ref<HTMLElement | null>(null)
-const isHeaderCompact = ref(false)
+// Floating "Lên đầu trang" button, shown once the page has scrolled well down
+const showBackToTop = ref(false)
+const scrollToTop = (): void => {
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
+}
 // From GateDoor: the door, the Lời ngỏ page or the tree is on screen
 const gatePhase = ref<'door' | 'welcome' | 'open'>('open')
 
@@ -221,33 +226,46 @@ const onGatePhase = (phase: 'door' | 'welcome' | 'open'): void => {
   void nextTick(updateTitleLayout)
 }
 
-// Compact title bar after scrolling down a bit (two thresholds so it doesn't flicker at the edge).
-const onWindowScroll = (): void => {
-  const y = window.scrollY
-  if (!isHeaderCompact.value && y > 120) {
-    isHeaderCompact.value = true
-  } else if (isHeaderCompact.value && y < 40) {
-    isHeaderCompact.value = false
-  }
+// The fixed title bar shrinks smoothly with the scroll: full size at the top of the page, down to
+// TITLE_MIN_SCALE once the page has scrolled TITLE_SHRINK_DISTANCE px, and grows back on the way up.
+const TITLE_SHRINK_DISTANCE = 180
+const TITLE_MIN_SCALE = 0.6
+let titleBarFullHeight = 0 // bar height at full size (measured in updateTitleLayout)
+let titleShrinkFrame = 0
+
+const updateTitleShrink = (): void => {
+  titleShrinkFrame = 0
+  const bar = headerBandRef.value?.firstElementChild as HTMLElement | null | undefined
+  const header = appHeaderRef.value
+  if (!bar || !header || !titleBarFullHeight) return
+  const progress = Math.min(1, Math.max(0, window.scrollY / TITLE_SHRINK_DISTANCE))
+  const scale = 1 - (1 - TITLE_MIN_SCALE) * progress
+  // the plaque is scaled with a transform (no reflow); the bar's height follows the scaled plaque
+  bar.style.setProperty('--title-scale', scale.toFixed(4))
+  bar.style.setProperty('--title-bar-now', `${Math.round(titleBarFullHeight - header.offsetHeight * (1 - scale))}px`)
 }
 
-// The plaque animates between full and compact (0.25s): only measure it once it has settled at full size,
-// or the band would keep a compact (too short) height and the plaque would overlap what follows.
-let plaqueSettleTimer: ReturnType<typeof setTimeout> | undefined
-watch(isHeaderCompact, (compact) => {
-  clearTimeout(plaqueSettleTimer)
-  plaqueSettleTimer = setTimeout(() => {
-    plaqueSettleTimer = undefined
-    if (!compact) updateTitleLayout()
-  }, 320)
-})
+const onWindowScroll = (): void => {
+  showBackToTop.value = window.scrollY > 600
+  if (!titleShrinkFrame) titleShrinkFrame = requestAnimationFrame(updateTitleShrink)
+}
 
 const updateTitleLayout = (): void => {
   const band = headerBandRef.value
   const header = appHeaderRef.value
-  if (band && header && !isHeaderCompact.value && !plaqueSettleTimer && !band.classList.contains('is-compact')) {
-    // The band keeps the full plaque's height in the page flow, so shrinking it never makes the page jump.
-    band.style.setProperty('--band-h', `${Math.round(header.offsetHeight + 28)}px`) // plaque + space below
+  const bar = band?.firstElementChild as HTMLElement | null | undefined
+  if (band && header && bar) {
+    // Full-size bar height (its own height follows the scroll, so it is worked out from the parts)
+    const barStyle = getComputedStyle(bar)
+    titleBarFullHeight =
+      parseFloat(barStyle.paddingTop) + header.offsetHeight + parseFloat(barStyle.paddingBottom) + parseFloat(barStyle.borderBottomWidth)
+    // The bar is fixed at the top of the window; the band reserves room in the page flow so the content
+    // starts right below the full-size bar (band's own top = page padding above it, which the bar covers).
+    const bandTop = band.getBoundingClientRect().top + window.scrollY
+    band.style.setProperty('--band-h', `${Math.max(0, Math.round(titleBarFullHeight - bandTop + 12))}px`)
+    // wide screens: the fixed câu đối are centred in the window area below the (full-size) bar
+    band.parentElement?.style.setProperty('--title-bar-h', `${Math.round(titleBarFullHeight)}px`)
+    updateTitleShrink()
   }
 
   const spacer = coupletSpacerRef.value
@@ -303,6 +321,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateTitleLayout)
   window.removeEventListener('scroll', onWindowScroll)
+  cancelAnimationFrame(titleShrinkFrame)
 })
 
 const route = useRoute()
@@ -1362,8 +1381,8 @@ onMounted(async () => {
       </span>
     </aside>
 
-    <!-- Title band: full plaque at the top; once you scroll it becomes a slim bar that stays on top -->
-    <div ref="headerBandRef" class="header-band" :class="{ 'is-compact': isHeaderCompact }">
+    <!-- Title band: the full plaque stays pinned at the top while the page scrolls -->
+    <div ref="headerBandRef" class="header-band">
       <div class="header-band-bar">
         <header ref="appHeaderRef" class="app-header">
           <h1>范氏家谱</h1>
@@ -1946,6 +1965,19 @@ onMounted(async () => {
       </p>
       <p class="footer-version">Phiên bản {{ APP_VERSION_LABEL }}</p>
     </footer>
+
+    <Transition name="back-to-top">
+      <button
+        v-if="showBackToTop && gatePhase === 'open'"
+        type="button"
+        class="back-to-top"
+        title="Lên đầu trang"
+        aria-label="Lên đầu trang"
+        @click="scrollToTop"
+      >
+        <span aria-hidden="true">↑</span>
+      </button>
+    </Transition>
   </main>
 </template>
 
@@ -1989,71 +2021,72 @@ onMounted(async () => {
 }
 
 /* ---------- Title band ---------- */
+/* In the page flow it only reserves room (height set in updateTitleLayout) so the content starts below the bar */
 .header-band {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  /* full width of the page (cancel the page side padding) */
-  margin: 0 calc(-1 * var(--app-pad-x));
-  padding: 0 var(--app-pad-x);
-  /* keeps the full plaque's height in the page so nothing jumps when it shrinks */
   height: var(--band-h, auto);
-  pointer-events: none;
 }
 
+/* The bar itself is fixed to the top of the window from the start: the red hồi văn border, then the plaque
+   on its own strip of paper. The page scrolls out of sight underneath it. */
 .header-band-bar {
-  pointer-events: auto;
-  transition: background-color 0.25s ease, box-shadow 0.25s ease, padding 0.25s ease;
+  --stripe-h: 40px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* above the gate doors (50) and the back-to-top button (60); below the tree's full view (1000) */
+  z-index: 80;
+  /* follows the scroll: the plaque shrinks (--title-scale) and the bar with it (set in updateTitleShrink) */
+  height: var(--title-bar-now, auto);
+  padding: calc(var(--stripe-h) + 10px) var(--app-pad-x) 16px;
+  background:
+    url('/gia-pha-hoi-van.svg') repeat-x left 0 top 10px / 32px 20px,
+    linear-gradient(#6e1a14, #6e1a14) no-repeat left top / 100% var(--stripe-h),
+    url('/gia-pha-hoa-van.svg') repeat center top / 240px 240px,
+    url('/gia-pha-bg.svg') repeat 0 0 / 480px 480px,
+    #efe1c2;
+  border-bottom: 2px solid #c9a24a;
+  box-shadow:
+    0 1px 0 #7d1b14,
+    0 8px 14px -6px rgba(60, 25, 8, 0.35);
+}
+
+@media (max-width: 640px) {
+  .header-band-bar {
+    --stripe-h: 27px;
+    background:
+      url('/gia-pha-hoi-van.svg') repeat-x left 0 top 6px / 24px 15px,
+      linear-gradient(#6e1a14, #6e1a14) no-repeat left top / 100% var(--stripe-h),
+      url('/gia-pha-hoa-van.svg') repeat center top / 170px 170px,
+      url('/gia-pha-bg.svg') repeat 0 0 / 480px 480px,
+      #efe1c2;
+  }
+}
+
+@media print {
+  .header-band {
+    height: auto;
+  }
+
+  .header-band .app-header {
+    transform: none;
+  }
+
+  .header-band-bar {
+    position: static;
+    height: auto;
+    padding-top: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
 }
 
 .header-band .app-header {
   margin: 0 auto;
-  transition: padding 0.25s ease, width 0.25s ease;
-}
-
-.header-band .app-header h1,
-.header-band .app-header h2 {
-  transition: font-size 0.25s ease, letter-spacing 0.25s ease, margin 0.25s ease;
-}
-
-/* compact: slim bar across the top with a solid background, plaque on one line */
-.header-band.is-compact .header-band-bar {
-  margin: 0 calc(-1 * var(--app-pad-x));
-  padding: 0;
-  box-shadow: 0 6px 16px rgba(60, 25, 8, 0.3);
-}
-
-/* compact: the red plaque spans the full width of the window */
-.header-band.is-compact .app-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 1.1rem;
-  width: 100%;
-  max-width: none;
-  padding: 0.45rem 2.2rem 0.5rem;
-  border-width: 0 0 2px;
-  border-radius: 0;
-  box-shadow:
-    inset 0 -4px 0 #7d1b14,
-    inset 0 -5px 0 rgba(241, 212, 138, 0.6);
-}
-
-.header-band.is-compact .app-header h1 {
-  margin: 0;
-  font-size: 1.55rem;
-  letter-spacing: 0.15em;
-}
-
-.header-band.is-compact .app-header h2 {
-  font-size: 0.85rem;
-  letter-spacing: 0.22em;
-}
-
-.header-band.is-compact .app-header::before,
-.header-band.is-compact .app-header::after {
-  width: 28px;
-  height: 28px;
+  transform: scale(var(--title-scale, 1));
+  transform-origin: center top;
+  will-change: transform;
 }
 
 .app-header {
@@ -2309,6 +2342,7 @@ onMounted(async () => {
 }
 
 .status-message {
+  animation: ui-fade-up 0.35s var(--ease-out) both;
   margin: 0 0 1rem;
   font-weight: 600;
   color: #3b4a6e;
@@ -2392,9 +2426,12 @@ onMounted(async () => {
 
 /* ---------- Câu đối (hanging couplet scrolls): chữ Hán + âm Hán-Việt ---------- */
 .couplet {
-  --char-size: min(3.4rem, 5.5vh);
+  /* small enough that the scroll (about 12.5 × char-size tall) fits between the fixed title bar and the
+     back-to-top button (bottom 110px) */
+  --char-size: min(3.4rem, 5.5vh, calc((100vh - var(--title-bar-h, 0px) - 110px - 2rem) / 12.5));
   position: fixed;
-  top: 50%;
+  /* centred in that space */
+  top: calc(50% + (var(--title-bar-h, 0px) - 110px) / 2);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -2536,6 +2573,12 @@ onMounted(async () => {
     width: min(640px, calc(100% - 10.5rem));
     margin-top: 0.5rem;
   }
+
+  /* the title is fixed at the top, so the scrolls can only hang beside the door; Lời ngỏ and gia phả pages
+     get the full width */
+  .app:not(.app--door) .couplet {
+    display: none;
+  }
 }
 
 /* ---------- Mobile ---------- */
@@ -2543,20 +2586,6 @@ onMounted(async () => {
   .app {
     --app-pad-x: 0.6rem;
     padding: 1rem var(--app-pad-x) 1.5rem;
-  }
-
-  .header-band.is-compact .app-header {
-    gap: 0.6rem;
-    padding: 0.25rem 1.2rem 0.3rem;
-  }
-
-  .header-band.is-compact .app-header h1 {
-    font-size: 1.15rem;
-  }
-
-  .header-band.is-compact .app-header h2 {
-    font-size: 0.62rem;
-    letter-spacing: 0.12em;
   }
 
   .couplet {
@@ -2587,11 +2616,6 @@ onMounted(async () => {
 
   .couplet--right {
     right: 0.4rem;
-  }
-
-  /* phones: scrolls only beside the door; Lời ngỏ and gia phả pages get the full width */
-  .app:not(.app--door) .couplet {
-    display: none;
   }
 
   .app-header {
@@ -3300,6 +3324,7 @@ onMounted(async () => {
 }
 
 .lunar-events-message {
+  animation: ui-fade-up 0.35s var(--ease-out) both;
   margin: 0.5rem 0 0;
   color: #2f6b2f;
   font-weight: 600;
@@ -3428,6 +3453,65 @@ onMounted(async () => {
     letter-spacing: 0.12em;
     text-indent: 0.12em;
     white-space: nowrap;
+  }
+}
+
+/* ---------- Lên đầu trang ---------- */
+.back-to-top {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  border: 2px solid #c9a24a;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #a8341f, #6e1a14);
+  color: #fbecd0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(60, 25, 8, 0.35), inset 0 0 0 2px rgba(251, 236, 208, 0.25);
+}
+
+.back-to-top span {
+  display: block;
+  transition: transform 0.25s var(--ease-spring);
+}
+
+.back-to-top:hover {
+  box-shadow: 0 8px 22px rgba(60, 25, 8, 0.45), inset 0 0 0 2px rgba(251, 236, 208, 0.4);
+}
+
+.back-to-top:hover span {
+  transform: translateY(-3px);
+}
+
+.back-to-top-enter-active,
+.back-to-top-leave-active {
+  transition: opacity 0.25s ease, transform 0.3s var(--ease-spring);
+}
+
+.back-to-top-enter-from,
+.back-to-top-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.8);
+}
+
+@media (max-width: 640px) {
+  .back-to-top {
+    width: 2.6rem;
+    height: 2.6rem;
+    bottom: calc(40px + env(safe-area-inset-bottom));
+  }
+}
+
+@media print {
+  .back-to-top {
+    display: none;
   }
 }
 </style>

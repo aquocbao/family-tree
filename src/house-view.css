@@ -407,3 +407,29 @@ section.tree-wrapper.house-view .tree-canvas .person-card .actions button {
     --branch: 5px;
   }
 }
+
+/* ---- motion: the hover note unfolds, the portrait glows warmly ---- */
+section.tree-wrapper.house-view .tree-canvas .person-card:hover .details:not(:empty),
+section.tree-wrapper.house-view .tree-canvas .person-card:focus-within .details:not(:empty) {
+  animation: house-note-in 0.2s var(--ease-out, ease) both;
+}
+
+@keyframes house-note-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+@media (hover: hover) {
+  section.tree-wrapper.house-view .tree-canvas .person-card:hover .avatar {
+    box-shadow:
+      0 0 0 2px #8a5a2b,
+      0 0 18px rgba(232, 180, 80, 0.65),
+      0 10px 16px rgba(50, 25, 5, 0.4);
+  }
+}

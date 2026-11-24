@@ -2535,6 +2535,7 @@ onBeforeUnmount(() => {
 }
 
 .detail-toolbar {
+  animation: ui-fade-down 0.3s var(--ease-out, ease) backwards;
   /* stay in view while the tree is scrolled sideways (like the controls above) */
   position: sticky;
   left: 0;

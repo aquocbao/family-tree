@@ -249,11 +249,13 @@ const formatDate = (value?: string): string => {
 </template>
 
 <style scoped>
-.person-card--highlighted {
+.person-card.person-card--highlighted {
   outline: 3px solid #e0a020;
   outline-offset: 3px;
   box-shadow: 0 0 0 6px rgba(224, 160, 32, 0.25);
-  animation: person-card-pulse 1.2s ease-in-out 2;
+  animation:
+    person-card-in 0.45s var(--ease-out, ease) backwards,
+    person-card-pulse 1.2s ease-in-out 2;
 }
 
 @keyframes person-card-pulse {
@@ -275,6 +277,36 @@ const formatDate = (value?: string): string => {
   /* wide enough for Xem chi tiết · Chọn · ☆ on one line */
   min-width: 250px;
   box-shadow: 0 2px 8px rgba(24, 39, 75, 0.06);
+  /* the tree measures cards with offsetTop/Left, which transforms don't change, so lifting is safe */
+  /* backwards, not both: a held end frame would override the hover lift */
+  animation: person-card-in 0.45s var(--ease-out, ease) backwards;
+  transition:
+    transform 0.22s var(--ease-out, ease),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+}
+
+@keyframes person-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (hover: hover) {
+  .person-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgba(60, 25, 8, 0.16);
+  }
+
+  .person-card:hover .avatar {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 3px #fffaf0, 0 0 0 5px rgba(201, 162, 74, 0.45), 0 4px 10px rgba(60, 25, 8, 0.25);
+  }
 }
 
 /* living members: light, bright cards (deceased ones are grey, below) */
@@ -285,6 +317,7 @@ const formatDate = (value?: string): string => {
 
 /* top-left corner tag on members not approved yet */
 .new-badge {
+  animation: new-badge-glow 2.4s ease-in-out infinite;
   position: absolute;
   top: -0.55rem;
   left: 0.7rem;
@@ -296,6 +329,12 @@ const formatDate = (value?: string): string => {
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.03em;
+}
+
+@keyframes new-badge-glow {
+  50% {
+    box-shadow: 0 0 0 4px rgba(201, 138, 27, 0.18);
+  }
 }
 
 /* số đời, small text in the top-left corner */
@@ -495,6 +534,7 @@ const formatDate = (value?: string): string => {
   overflow: hidden;
   border: 2px solid #c9a24a;
   box-shadow: 0 0 0 3px #fffaf0, 0 2px 6px rgba(60, 25, 8, 0.2);
+  transition: transform 0.3s var(--ease-spring, ease), box-shadow 0.3s ease;
 }
 
 .avatar svg,

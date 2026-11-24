@@ -201,4 +201,19 @@ summary:focus-visible {
     text-indent: 1.25em;
   }
 }
+
+/* opening the Lời ngỏ: the paragraphs rise in one after another */
+.loi-ngo[open] .loi-ngo-body p {
+  animation: ui-fade-up 0.45s var(--ease-out, ease) backwards;
+}
+
+.loi-ngo[open] .loi-ngo-body p:nth-child(2) { animation-delay: 0.06s; }
+.loi-ngo[open] .loi-ngo-body p:nth-child(3) { animation-delay: 0.12s; }
+.loi-ngo[open] .loi-ngo-body p:nth-child(4) { animation-delay: 0.18s; }
+.loi-ngo[open] .loi-ngo-body p:nth-child(n + 5) { animation-delay: 0.24s; }
+
+summary:hover .loi-ngo-hint {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 </style>
