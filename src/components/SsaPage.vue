@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { MAX_BRANDING_LINE, MAX_SLUG, isValidSlug, slugify } from '../families'
-import { THEMES, VIEW_STYLES, findTheme, randomLook, themeVariables, type ViewStyle } from '../themes'
+import { ENTRANCES, THEMES, VIEW_STYLES, findTheme, randomLook, themeVariables, type Entrance, type ViewStyle } from '../themes'
 
 // SSA (super super admin): sees every gia phả with its links and passwords, creates new ones (random
-// look unless chosen), and changes a gia phả's name, color theme and view style at once (no approval).
+// look unless chosen), and changes a gia phả's name, color theme, view style and first page at once (no approval).
 // The password is only kept in this page's memory (typed again after a reload).
 interface SsaFamilyRow {
   /** fixed ID (data, passwords) */
@@ -17,6 +17,7 @@ interface SsaFamilyRow {
   contact: string
   theme: string
   viewStyle: ViewStyle
+  entrance: Entrance
   builtIn: boolean
   createdAt?: string
   paths: { view: string; admin: string; superAdmin: string; contributor: string }
@@ -72,9 +73,10 @@ const unlock = async (): Promise<void> => {
 const RANDOM = 'random'
 const themeName = (id: string) => findTheme(id).name
 const viewStyleName = (id: string) => VIEW_STYLES.find((style) => style.id === id)?.name ?? id
+const entranceName = (id: string) => ENTRANCES.find((entrance) => entrance.id === id)?.name ?? id
 
 // ---- New gia phả ----
-const emptyForm = () => ({ title: '', hanTitle: '', contact: '', slug: '', theme: RANDOM, viewStyle: RANDOM })
+const emptyForm = () => ({ title: '', hanTitle: '', contact: '', slug: '', theme: RANDOM, viewStyle: RANDOM, entrance: RANDOM })
 const form = ref(emptyForm())
 // The path follows the name until the SSA edits it
 const slugEdited = ref(false)
@@ -168,7 +170,7 @@ const createFamily = async (): Promise<void> => {
 
 // ---- Change a gia phả's name and look ----
 const editingSlug = ref('')
-const editForm = ref({ path: '', title: '', hanTitle: '', contact: '', theme: THEMES[0].id, viewStyle: 'house' as ViewStyle })
+const editForm = ref({ path: '', title: '', hanTitle: '', contact: '', theme: THEMES[0].id, viewStyle: 'house' as ViewStyle, entrance: 'door' as Entrance })
 const editPathValid = computed(() => isValidSlug(editForm.value.path))
 const editPathStatus = usePathCheck(
   () => (editingSlug.value ? editForm.value.path : ''),
@@ -189,6 +191,7 @@ const startEdit = (family: SsaFamilyRow): void => {
     contact: family.contact,
     theme: family.theme,
     viewStyle: family.viewStyle,
+    entrance: family.entrance,
   }
 }
 
@@ -331,6 +334,14 @@ onMounted(() => {
               <option v-for="style in VIEW_STYLES" :key="style.id" :value="style.id">{{ style.name }}</option>
             </select>
           </label>
+          <label class="field">
+            <span class="field-label">Trang đầu</span>
+            <select v-model="form.entrance">
+              <option :value="RANDOM">🎲 Ngẫu nhiên</option>
+              <option v-for="entrance in ENTRANCES" :key="entrance.id" :value="entrance.id">{{ entrance.name }}</option>
+            </select>
+            <small class="field-hint">Người xem thấy gì trước khi vào gia phả: cánh cửa có khóa, hoặc cuốn sách gia phả để lật bìa.</small>
+          </label>
           <div class="ssa-actions">
             <button type="submit" class="btn btn--primary" :disabled="isBusy || createPathStatus === 'taken'">
               {{ isBusy ? 'Đang tạo...' : 'Tạo gia phả' }}
@@ -341,7 +352,7 @@ onMounted(() => {
 
         <div v-if="created" class="ssa-created" role="status">
           <strong>Đã tạo {{ created.title }}</strong>
-          ({{ themeName(created.theme) }} · {{ viewStyleName(created.viewStyle) }}).
+          ({{ themeName(created.theme) }} · {{ viewStyleName(created.viewStyle) }} · {{ entranceName(created.entrance) }}).
           Gửi đường dẫn quản trị và mật khẩu cho người quản lý gia phả này (xem bên dưới).
         </div>
       </section>
@@ -359,7 +370,7 @@ onMounted(() => {
             <span v-if="family.hanTitle" class="ssa-han">{{ family.hanTitle }}</span>
             <span class="ssa-title">{{ family.title }}</span>
             <span class="ssa-tag">
-              {{ themeName(family.theme) }} · {{ viewStyleName(family.viewStyle) }} ·
+              {{ themeName(family.theme) }} · {{ viewStyleName(family.viewStyle) }} · {{ entranceName(family.entrance) }} ·
               {{ family.builtIn ? 'Có sẵn' : `Tạo lúc ${formatDate(family.createdAt)}` }}
             </span>
             <button v-if="editingSlug !== family.slug" type="button" class="copy-btn edit-btn" @click="startEdit(family)">
@@ -407,6 +418,12 @@ onMounted(() => {
               <span class="field-label">Kiểu giao diện</span>
               <select v-model="editForm.viewStyle">
                 <option v-for="style in VIEW_STYLES" :key="style.id" :value="style.id">{{ style.name }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Trang đầu</span>
+              <select v-model="editForm.entrance">
+                <option v-for="entrance in ENTRANCES" :key="entrance.id" :value="entrance.id">{{ entrance.name }}</option>
               </select>
             </label>
             <div class="ssa-actions">

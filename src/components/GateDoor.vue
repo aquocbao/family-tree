@@ -2,16 +2,19 @@
 import { computed, inject, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { DEFAULT_LOI_NGO, type LoiNgo } from '../data/loi-ngo'
 import { DEFAULT_FAMILY, familyStorageKey } from '../families'
+import type { Entrance } from '../themes'
 import { isHouseView } from '../view-style'
 
 /**
  * A closed lacquered double door over the family tree. Clicking the lock lifts its shackle, the two
  * doors swing open onto a page with the Lời ngỏ; "Vào xem gia phả" then shows the tree. Remembered for the browser session (not shown again on reload).
+ * entrance = 'book': a closed gia phả book instead; clicking it turns the cover onto the same Lời ngỏ page.
  */
 const props = withDefaults(
-  defineProps<{ enabled?: boolean; loiNgo?: LoiNgo; hanTitle?: string; title?: string }>(),
+  defineProps<{ enabled?: boolean; loiNgo?: LoiNgo; hanTitle?: string; title?: string; entrance?: Entrance }>(),
   {
     enabled: true,
+    entrance: 'door',
     loiNgo: () => DEFAULT_LOI_NGO,
     hanTitle: DEFAULT_FAMILY.hanTitle,
     title: DEFAULT_FAMILY.title,
@@ -83,8 +86,10 @@ const openGate = (): void => {
     return
   }
   state.value = 'unlocking'
-  timers.push(window.setTimeout(() => (state.value = 'opening'), 550))
-  timers.push(window.setTimeout(() => void showWelcome(), 550 + 1500))
+  // the lock opens its shackle / the book's cover lifts a little, then the doors swing / the cover turns
+  const [unlock, swing] = props.entrance === 'book' ? [300, 1400] : [550, 1500]
+  timers.push(window.setTimeout(() => (state.value = 'opening'), unlock))
+  timers.push(window.setTimeout(() => void showWelcome(), unlock + swing))
 }
 
 // "✕" on the gia phả: close the doors again and go back to the first page (the lock)
@@ -117,7 +122,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
 </script>
 
 <template>
-  <div class="gate" :class="[`gate--${shown}`, { 'gate--house': isHouseView }]">
+  <div class="gate" :class="[`gate--${shown}`, `gate--${props.entrance}`, { 'gate--house': isHouseView }]">
     <div class="gate-content" :aria-hidden="shown === 'open' ? undefined : 'true'">
       <slot />
     </div>
@@ -142,7 +147,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     </section>
 
     <Transition name="doors-fade">
-    <div v-if="shown !== 'open' && shown !== 'welcome'" class="gate-doors">
+    <div v-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'door'" class="gate-doors">
       <div class="gate-beam" aria-hidden="true"></div>
       <div class="door door--left" aria-hidden="true">
         <div class="door-panel door-panel--top"><span class="door-glyph"><span class="glyph-han">家</span><span class="glyph-reading">Gia</span></span></div>
@@ -171,6 +176,27 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
           <path d="M29 53h6l2 12h-10z" fill="#5a1a0e" />
         </svg>
         <span class="lock-text">Nhấn vào khóa để mở gia phả</span>
+      </button>
+    </div>
+    <!-- entrance = 'book': a thread-bound gia phả book; the whole book is the button -->
+    <div v-else-if="shown !== 'open' && shown !== 'welcome'" class="gate-book">
+      <button type="button" class="book" aria-label="Mở sách để xem gia phả" @click="openGate">
+        <span class="book-body" aria-hidden="true">
+          <span class="book-page">
+            <span class="book-page-kicker">{{ kicker }}</span>
+            <span class="book-page-mark">❖</span>
+          </span>
+          <span class="book-cover">
+            <span class="book-cover-front">
+              <span class="book-label">
+                <span class="book-label-han">{{ props.hanTitle || '家譜' }}</span>
+              </span>
+              <span class="book-title">{{ props.title }}</span>
+            </span>
+            <span class="book-cover-inside"></span>
+          </span>
+        </span>
+        <span class="book-hint">Nhấn vào sách để mở gia phả</span>
       </button>
     </div>
     </Transition>
@@ -662,6 +688,228 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   }
 }
 
+/* ==== entrance = 'book': a closed, thread-bound gia phả book lying in warm light ==== */
+.gate-book {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: radial-gradient(ellipse at 50% 55%, rgba(255, 246, 214, 0.9), rgba(241, 223, 176, 0.35) 55%, transparent 75%);
+}
+
+.book {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  /* moves right while the cover turns, so the open book stays centered */
+  transition: translate 1.3s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+/* no press-shrink on a 3D book (global button:active) */
+.book:active {
+  transform: none;
+}
+
+.book:focus-visible {
+  outline: none;
+}
+
+.book:focus-visible .book-body {
+  outline: 3px solid #f3cf6e;
+  outline-offset: 8px;
+}
+
+.book-body {
+  position: relative;
+  display: block;
+  height: min(76cqh, 100cqw);
+  aspect-ratio: 3 / 4;
+  /* the cover's text is sized from the book (cqh below) */
+  container-type: size;
+  perspective: 2200px;
+  transition: scale 0.25s ease;
+}
+
+.book:hover .book-body {
+  scale: 1.02;
+}
+
+/* the first page under the cover, with the edges of the other pages below it */
+.book-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 12%;
+  border-radius: 2px 6px 6px 2px;
+  background:
+    linear-gradient(90deg, rgba(120, 70, 20, 0.18), transparent 10%),
+    linear-gradient(180deg, #fbf3dc, #f1e1b8);
+  box-shadow:
+    2px 2px 0 #efe0b9,
+    4px 4px 0 #e2cf9f,
+    6px 6px 0 #efe0b9,
+    8px 8px 0 #d9c28b,
+    10px 10px 0 var(--lac-5a120c, #5a120c),
+    14px 18px 26px rgba(40, 10, 4, 0.4);
+  color: #8a5a2b;
+  font-family: 'Noto Serif', Georgia, serif;
+  text-align: center;
+}
+
+.book-page-kicker {
+  font-size: clamp(0.8rem, 2vw, 1rem);
+  letter-spacing: 0.14em;
+}
+
+.book-page-mark {
+  color: #b8892f;
+}
+
+.book-cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 1.3s cubic-bezier(0.45, 0.05, 0.25, 1);
+  will-change: transform;
+}
+
+.book-cover-front,
+.book-cover-inside {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px 8px 8px 3px;
+  backface-visibility: hidden;
+}
+
+/* lacquer cover with the thread binding along the spine */
+.book-cover-front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6%;
+  padding: 10% 10% 10% 18%;
+  background:
+    /* stitches over the spine */
+    repeating-linear-gradient(180deg, transparent 0 calc(16.66% - 3px), #e2b34d calc(16.66% - 3px) calc(16.66% + 1px), transparent calc(16.66% + 1px) 16.66%) left 0 top 0 / 9% 100% no-repeat,
+    /* thread down the binding */
+    linear-gradient(#e2b34d, #e2b34d) left 7% top 0 / 2px 100% no-repeat,
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.08) 9%, transparent 12%, transparent 92%, rgba(0, 0, 0, 0.22)),
+    linear-gradient(160deg, var(--lac-a3241a, #a3241a), var(--lac-7e160f, #7e160f) 55%, var(--lac-66110b, #66110b));
+  box-shadow: inset 0 0 0 1px var(--lac-3e0b07, #3e0b07);
+}
+
+/* gold frame inside the cover, clear of the binding */
+.book-cover-front::before {
+  content: '';
+  position: absolute;
+  inset: 5% 5% 5% 14%;
+  border: 2px solid #c9a24a;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 4px var(--lac-5a120c, #5a120c),
+    inset 0 0 0 5px rgba(217, 180, 92, 0.7);
+  pointer-events: none;
+}
+
+/* the title slip pasted on the cover, written top to bottom */
+.book-label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48%;
+  padding: 0.6em 0.35em;
+  border: 2px solid #c9a24a;
+  background: linear-gradient(180deg, #fbf3dc, #efdcae);
+  box-shadow:
+    inset 0 0 0 3px #fbf3dc,
+    inset 0 0 0 4px var(--lac-8f1d14, #8f1d14),
+    0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.book-label-han {
+  writing-mode: vertical-rl;
+  font-family: 'Ma Shan Zheng', 'LXGW WenKai TC', serif;
+  font-size: clamp(1rem, 9cqh, 3.4rem);
+  line-height: 1.05;
+  white-space: nowrap;
+  color: var(--lac-6a130d, #6a130d);
+}
+
+.book-title {
+  position: relative;
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: clamp(0.7rem, 3.6cqh, 1.2rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.35;
+  text-align: center;
+  color: #f3cf6e;
+  text-shadow: 0 2px 0 #6a3f0c;
+}
+
+/* back of the cover (seen once it has turned): plain paper */
+.book-cover-inside {
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(270deg, rgba(120, 70, 20, 0.22), transparent 12%),
+    linear-gradient(180deg, #f4e6c1, #e9d5a2);
+  box-shadow: inset 0 0 0 6px var(--lac-7e160f, #7e160f);
+}
+
+.book-hint {
+  padding: 0.35rem 0.9rem;
+  border: 1px solid #c9a24a;
+  border-radius: 999px;
+  background: rgba(58, 12, 7, 0.85);
+  color: #f6dfa0;
+  font-family: 'Noto Serif', serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: book-hint 2.4s ease-in-out infinite;
+  transition: opacity 0.3s ease;
+}
+
+@keyframes book-hint {
+  50% {
+    box-shadow: 0 0 0 6px rgba(246, 215, 124, 0.35);
+  }
+}
+
+/* click: the cover lifts a little, then turns over to the left */
+.gate--unlocking .book-cover {
+  transform: rotateY(-14deg);
+}
+
+.gate--opening .book-cover,
+.doors-fade-leave-active .book-cover {
+  transform: rotateY(-178deg);
+}
+
+.gate--opening .book,
+.doors-fade-leave-active .book {
+  translate: 50% 0;
+}
+
+.gate--unlocking .book-hint,
+.gate--opening .book-hint,
+.doors-fade-leave-active .book-hint {
+  opacity: 0;
+}
+
 /* tablets & phones: the câu đối scrolls hang beside the plaque. The door and the Lời ngỏ page move up
    into the gap between them (--couplet-lift is the spacer height set by App.vue). */
 @media (max-width: 1099px) {
@@ -669,7 +917,8 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     margin-top: calc(-1 * var(--couplet-lift, 0px));
   }
 
-  .gate-doors {
+  .gate-doors,
+  .gate-book {
     left: 5.25rem;
     right: 5.25rem;
   }
@@ -681,9 +930,15 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
 }
 
 @media (max-width: 640px) {
-  .gate-doors {
+  .gate-doors,
+  .gate-book {
     left: 3.65rem;
     right: 3.65rem;
+  }
+
+  .book-hint {
+    padding: 0.3rem 0.75rem;
+    font-size: 0.78rem;
   }
 
   /* phones: App.vue hides the scrolls on the Lời ngỏ page, so it uses the full width */
@@ -953,7 +1208,11 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   .lock-shackle,
   .gate-content,
   .gate-welcome,
-  .scroll-paper {
+  .scroll-paper,
+  .book,
+  .book-body,
+  .book-cover,
+  .book-hint {
     transition: none;
     animation: none;
   }

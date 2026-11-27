@@ -1857,6 +1857,7 @@ onMounted(async () => {
       :loi-ngo="loiNgo"
       :han-title="shownBranding.hanTitle"
       :title="shownBranding.title"
+      :entrance="shownBranding.entrance"
       @phase="onGatePhase"
     >
     <!-- Behind the door too: shown (collapsed) once the visitor has gone in, never over the door or the Lời ngỏ page -->

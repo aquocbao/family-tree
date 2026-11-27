@@ -29,7 +29,7 @@ import {
   type FamilyInfo,
   type ResolvedPage,
 } from '../src/families'
-import { THEMES, VIEW_STYLES, isThemeId, isViewStyle, randomLook, type ViewStyle } from '../src/themes'
+import { THEMES, VIEW_STYLES, isEntrance, isThemeId, isViewStyle, randomLook, type Entrance, type ViewStyle } from '../src/themes'
 
 /** Where the registry record is kept (KV key "families" / src/data/families.json) */
 export interface RegistryStore {
@@ -113,6 +113,8 @@ const readRegistry = async (store: RegistryStore): Promise<Registry> => {
       oldPaths: pathList(family.oldPaths),
       theme: isThemeId(family.theme) ? family.theme : stablePick(family.slug, THEMES).id,
       viewStyle: isViewStyle(family.viewStyle) ? family.viewStyle : stablePick(family.slug, VIEW_STYLES).id,
+      // made before the book existed: keep the doors they had
+      entrance: isEntrance(family.entrance) ? family.entrance : ('door' as Entrance),
     }
   })
   const builtIn: Record<string, Route> = {}
@@ -127,7 +129,7 @@ const readRegistry = async (store: RegistryStore): Promise<Registry> => {
 const writeRegistry = (store: RegistryStore, registry: Registry): Promise<void> =>
   store.put(JSON.stringify(registry, null, 2))
 
-const infoOf = ({ slug, path, title, hanTitle, contact, theme, viewStyle }: FamilyInfo): FamilyInfo => ({
+const infoOf = ({ slug, path, title, hanTitle, contact, theme, viewStyle, entrance }: FamilyInfo): FamilyInfo => ({
   slug,
   path,
   title,
@@ -135,6 +137,7 @@ const infoOf = ({ slug, path, title, hanTitle, contact, theme, viewStyle }: Fami
   contact,
   theme,
   viewStyle,
+  entrance,
 })
 
 /** Every family with its current đường dẫn, old ones and management links */
@@ -325,10 +328,16 @@ const pathTaken = (path: string): Result => ({
   payload: { error: `Đường dẫn /${path} đã được dùng. Vui lòng chọn đường dẫn khác.` },
 })
 
-/** Name and look from the SSA form; theme / viewStyle: a known id, "random", or missing (= random) */
+type Look = { theme: string; viewStyle: ViewStyle; entrance: Entrance }
+
+/**
+ * Name and look from the SSA form; theme / viewStyle / entrance: a known id or "random". Missing: random
+ * for a new gia phả, unchanged (`current`) when editing one (e.g. a form from before a field existed).
+ */
 const readLookInput = (
   raw: Record<string, unknown>,
-): { ok: true; title: string; hanTitle: string; contact: string; theme: string; viewStyle: ViewStyle } | { ok: false; result: Result } => {
+  current?: Look,
+): { ok: true; title: string; hanTitle: string; contact: string; theme: string; viewStyle: ViewStyle; entrance: Entrance } | { ok: false; result: Result } => {
   const title = cleanLine(raw.title)
   const hanTitle = cleanLine(raw.hanTitle ?? '')
   const contact = cleanLine(raw.contact ?? '')
@@ -337,13 +346,15 @@ const readLookInput = (
     return { ok: false, result: { status: 400, payload: { error: `Chữ Hán và người liên hệ tối đa ${MAX_BRANDING_LINE} ký tự.` } } }
   }
   const random = randomLook()
+  const fallback = (key: keyof Look) => (raw[key] === undefined && current ? current[key] : random[key])
   return {
     ok: true,
     title: title.toLocaleUpperCase('vi'),
     hanTitle,
     contact,
-    theme: isThemeId(raw.theme) ? raw.theme : random.theme,
-    viewStyle: isViewStyle(raw.viewStyle) ? raw.viewStyle : random.viewStyle,
+    theme: isThemeId(raw.theme) ? raw.theme : fallback('theme'),
+    viewStyle: isViewStyle(raw.viewStyle) ? raw.viewStyle : (fallback('viewStyle') as ViewStyle),
+    entrance: isEntrance(raw.entrance) ? raw.entrance : (fallback('entrance') as Entrance),
   }
 }
 
@@ -366,6 +377,7 @@ const createFamily = async (store: RegistryStore, input: unknown): Promise<Resul
     contact: look.contact,
     theme: look.theme,
     viewStyle: look.viewStyle,
+    entrance: look.entrance,
     adminKey: randomToken(48),
     superAdminKey: randomToken(48),
     approvePassword: randomToken(32),
@@ -385,12 +397,12 @@ const createFamily = async (store: RegistryStore, input: unknown): Promise<Resul
 const updateFamily = async (store: RegistryStore, db: FamilyDbStore, input: unknown): Promise<Result> => {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const slug = typeof raw.slug === 'string' ? raw.slug : ''
-  const look = readLookInput(raw)
-  if (!look.ok) return look.result
 
   const registry = await readRegistry(store)
   const entry = entriesOf(registry).find((item) => item.info.slug === slug)
   if (!entry) return { status: 404, payload: { error: 'Không tìm thấy gia phả.' } }
+  const look = readLookInput(raw, await shownBranding(db, familyFromInfo(entry.info)))
+  if (!look.ok) return look.result
 
   // đường dẫn
   const newPath = raw.path === undefined ? entry.info.path : typeof raw.path === 'string' ? raw.path.trim() : ''
@@ -414,6 +426,7 @@ const updateFamily = async (store: RegistryStore, db: FamilyDbStore, input: unkn
       contact: look.contact,
       theme: look.theme,
       viewStyle: look.viewStyle,
+      entrance: look.entrance,
     }
     await writeRegistry(store, { ...registry, families: registry.families.map((item) => (item.slug === slug ? next : item)) })
     family = familyFromInfo(infoOf(next))
@@ -428,6 +441,7 @@ const updateFamily = async (store: RegistryStore, db: FamilyDbStore, input: unkn
     contact: look.contact,
     theme: look.theme,
     viewStyle: look.viewStyle,
+    entrance: look.entrance,
   })
   const data = await db.read(family)
   const settings = (data.settings ?? {}) as { branding?: unknown }

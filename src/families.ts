@@ -6,7 +6,7 @@
 // creates on its page (stored by the server, worker/family-registry.ts). The browser learns which
 // family/mode a URL is from /api/families/resolve, so no secret path is in the bundle.
 import { DEFAULT_LOI_NGO, type LoiNgo } from './data/loi-ngo'
-import { DEFAULT_THEME, isThemeId, isViewStyle, type ViewStyle } from './themes'
+import { DEFAULT_THEME, isEntrance, isThemeId, isViewStyle, type Entrance, type ViewStyle } from './themes'
 
 /** What the public may know about a family (GET /api/families) */
 export interface FamilyInfo {
@@ -21,6 +21,8 @@ export interface FamilyInfo {
   theme: string
   /** Default view style, until the reader picks one */
   viewStyle: ViewStyle
+  /** First page: the doors or the book */
+  entrance: Entrance
 }
 
 export interface FamilyAdminPaths {
@@ -53,6 +55,7 @@ export interface FamilyConfig {
   /** Default color theme and view style (the SSA may change them: settings.branding) */
   theme: string
   viewStyle: ViewStyle
+  entrance: Entrance
   /** Lời ngỏ used when the data has none, and by "Khôi phục mặc định" */
   defaultLoiNgo: LoiNgo
 }
@@ -75,6 +78,7 @@ export const FAMILIES: readonly FamilyConfig[] = [
     contact: 'ông PHẠM THÀNH CÔNG',
     theme: DEFAULT_THEME.id,
     viewStyle: 'house',
+    entrance: 'door',
     defaultLoiNgo: DEFAULT_LOI_NGO,
   },
   {
@@ -85,6 +89,7 @@ export const FAMILIES: readonly FamilyConfig[] = [
     contact: '',
     theme: 'ngoc-bich',
     viewStyle: 'house',
+    entrance: 'door',
     defaultLoiNgo: genericLoiNgo('VÕ'),
   },
 ]
@@ -96,7 +101,7 @@ export const DEFAULT_FAMILY = FAMILIES[0]
 export const findFamily = (slug: unknown): FamilyConfig | undefined =>
   typeof slug === 'string' ? FAMILIES.find((family) => family.slug === slug) : undefined
 
-export const toFamilyInfo = ({ slug, path, title, hanTitle, contact, theme, viewStyle }: FamilyConfig): FamilyInfo => ({
+export const toFamilyInfo = ({ slug, path, title, hanTitle, contact, theme, viewStyle, entrance }: FamilyConfig): FamilyInfo => ({
   slug,
   path,
   title,
@@ -104,6 +109,7 @@ export const toFamilyInfo = ({ slug, path, title, hanTitle, contact, theme, view
   contact,
   theme,
   viewStyle,
+  entrance,
 })
 
 /** Full config of any family: a built-in one as defined above, a created one with a general Lời ngỏ. */
@@ -154,6 +160,7 @@ export interface FamilyBranding {
   contact?: string
   theme?: string
   viewStyle?: ViewStyle
+  entrance?: Entrance
 }
 
 export const MAX_BRANDING_LINE = 120
@@ -167,7 +174,8 @@ export const isValidBranding = (value: unknown): value is FamilyBranding => {
       (key) => v[key] === undefined || (typeof v[key] === 'string' && (v[key] as string).length <= MAX_BRANDING_LINE),
     ) &&
     (v.theme === undefined || isThemeId(v.theme)) &&
-    (v.viewStyle === undefined || isViewStyle(v.viewStyle))
+    (v.viewStyle === undefined || isViewStyle(v.viewStyle)) &&
+    (v.entrance === undefined || isEntrance(v.entrance))
   )
 }
 
@@ -181,6 +189,7 @@ export const cleanBranding = (value: FamilyBranding | undefined): FamilyBranding
   }
   if (isThemeId(value.theme)) out.theme = value.theme
   if (isViewStyle(value.viewStyle)) out.viewStyle = value.viewStyle
+  if (isEntrance(value.entrance)) out.entrance = value.entrance
   return Object.keys(out).length ? out : undefined
 }
 
@@ -193,6 +202,7 @@ export const brandingDiff = (family: FamilyConfig, shown: Required<FamilyBrandin
   }
   if (shown.theme !== family.theme) out.theme = shown.theme
   if (shown.viewStyle !== family.viewStyle) out.viewStyle = shown.viewStyle
+  if (shown.entrance !== family.entrance) out.entrance = shown.entrance
   return cleanBranding(out)
 }
 
@@ -203,6 +213,7 @@ export const resolveBranding = (family: FamilyConfig, branding: FamilyBranding |
   contact: branding?.contact || family.contact,
   theme: branding?.theme || family.theme,
   viewStyle: branding?.viewStyle || family.viewStyle,
+  entrance: branding?.entrance || family.entrance,
 })
 
 /** Seed data for a family with nothing stored yet. */

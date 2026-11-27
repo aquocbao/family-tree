@@ -38,12 +38,23 @@ export const VIEW_STYLES: readonly { id: ViewStyle; name: string }[] = [
 
 export const isViewStyle = (value: unknown): value is ViewStyle => value === 'house' || value === 'book'
 
+/** First page of the view page: lacquered double doors with a lock, or a closed gia phả book */
+export type Entrance = 'door' | 'book'
+
+export const ENTRANCES: readonly { id: Entrance; name: string }[] = [
+  { id: 'door', name: 'Cửa gỗ' },
+  { id: 'book', name: 'Cuốn sách' },
+]
+
+export const isEntrance = (value: unknown): value is Entrance => value === 'door' || value === 'book'
+
 const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
 
 /** A random look for a new gia phả */
-export const randomLook = (): { theme: string; viewStyle: ViewStyle } => ({
+export const randomLook = (): { theme: string; viewStyle: ViewStyle; entrance: Entrance } => ({
   theme: pick(THEMES).id,
   viewStyle: pick(VIEW_STYLES).id,
+  entrance: pick(ENTRANCES).id,
 })
 
 // ---- Colors ----
