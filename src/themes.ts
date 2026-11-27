@@ -21,6 +21,12 @@ export const THEMES: readonly FamilyTheme[] = [
   { id: 'tim-hue', name: 'Tím Huế', hue: 278, saturation: 0.65, lightness: 1.05 },
   { id: 'tram-nau', name: 'Trầm hương (nâu)', hue: 22, saturation: 0.6, lightness: 0.95 },
   { id: 'xanh-reu', name: 'Xanh rêu', hue: 88, saturation: 0.55, lightness: 0.9 },
+  { id: 'do-do', name: 'Đỏ đô', hue: 350, saturation: 0.8, lightness: 0.78 },
+  { id: 'hong-dao', name: 'Hồng đào', hue: 335, saturation: 0.62, lightness: 1.18 },
+  { id: 'ngoc-lam', name: 'Ngọc lam', hue: 178, saturation: 0.7, lightness: 0.92 },
+  { id: 'xanh-than', name: 'Xanh than', hue: 218, saturation: 0.5, lightness: 0.72 },
+  { id: 'cham', name: 'Chàm', hue: 245, saturation: 0.55, lightness: 0.92 },
+  { id: 'muc-tau', name: 'Mực tàu (xám than)', hue: 210, saturation: 0.1, lightness: 0.8 },
 ]
 
 export const DEFAULT_THEME = THEMES[0]
@@ -38,15 +44,18 @@ export const VIEW_STYLES: readonly { id: ViewStyle; name: string }[] = [
 
 export const isViewStyle = (value: unknown): value is ViewStyle => value === 'house' || value === 'book'
 
-/** First page of the view page: lacquered double doors with a lock, or a closed gia phả book */
-export type Entrance = 'door' | 'book'
+/** First page of the view page, before the Lời ngỏ (src/components/GateDoor.vue) */
+export type Entrance = 'door' | 'book' | 'scroll' | 'seal' | 'modern'
 
-export const ENTRANCES: readonly { id: Entrance; name: string }[] = [
-  { id: 'door', name: 'Cửa gỗ' },
-  { id: 'book', name: 'Cuốn sách' },
+export const ENTRANCES: readonly { id: Entrance; name: string; description: string }[] = [
+  { id: 'door', name: 'Cửa gỗ', description: 'Hai cánh cửa sơn son có khóa, mở ra hai bên.' },
+  { id: 'book', name: 'Cuốn sách', description: 'Cuốn gia phả đóng chỉ, lật bìa để đọc.' },
+  { id: 'scroll', name: 'Cuộn thư', description: 'Cuộn thư buộc dải lụa, mở dây là cuộn trải xuống.' },
+  { id: 'seal', name: 'Ấn triện', description: 'Con dấu khắc tên dòng họ, nhấn ấn để vào.' },
+  { id: 'modern', name: 'Hiện đại', description: 'Trang bìa tối giản, chữ lớn, gọn và sang.' },
 ]
 
-export const isEntrance = (value: unknown): value is Entrance => value === 'door' || value === 'book'
+export const isEntrance = (value: unknown): value is Entrance => ENTRANCES.some((entrance) => entrance.id === value)
 
 const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]
 

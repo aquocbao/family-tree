@@ -28,6 +28,18 @@ const kicker = computed(() => {
   return [props.hanTitle, titleCase].filter(Boolean).join(' · ')
 })
 
+// ms of the first move and of the opening, per first page
+const ENTRANCE_TIMING: Record<Entrance, [number, number]> = {
+  door: [550, 1500],
+  book: [300, 1400],
+  scroll: [450, 1350],
+  seal: [480, 850],
+  modern: [150, 750],
+}
+
+// Seal: the Hán title read in columns, right to left ("范氏家谱" → 范氏 | 家谱)
+const sealChars = computed(() => Array.from(props.hanTitle || '家譜').slice(0, 6))
+
 // Each family's door is opened separately
 const STORAGE_KEY = familyStorageKey('gia-pha-gate-open', inject<string | undefined>('familySlug', undefined))
 const readOpened = (): boolean => {
@@ -86,8 +98,8 @@ const openGate = (): void => {
     return
   }
   state.value = 'unlocking'
-  // the lock opens its shackle / the book's cover lifts a little, then the doors swing / the cover turns
-  const [unlock, swing] = props.entrance === 'book' ? [300, 1400] : [550, 1500]
+  // a short first move (the shackle lifts, the cover lifts, the ribbon falls, the seal presses), then the opening
+  const [unlock, swing] = ENTRANCE_TIMING[props.entrance] ?? ENTRANCE_TIMING.door
   timers.push(window.setTimeout(() => (state.value = 'opening'), unlock))
   timers.push(window.setTimeout(() => void showWelcome(), unlock + swing))
 }
@@ -179,7 +191,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
       </button>
     </div>
     <!-- entrance = 'book': a thread-bound gia phả book; the whole book is the button -->
-    <div v-else-if="shown !== 'open' && shown !== 'welcome'" class="gate-book">
+    <div v-else-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'book'" class="gate-book">
       <button type="button" class="book" aria-label="Mở sách để xem gia phả" @click="openGate">
         <span class="book-body" aria-hidden="true">
           <span class="book-page">
@@ -196,8 +208,53 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
             <span class="book-cover-inside"></span>
           </span>
         </span>
-        <span class="book-hint">Nhấn vào sách để mở gia phả</span>
+        <span class="gate-hint">Nhấn vào sách để mở gia phả</span>
       </button>
+    </div>
+    <!-- entrance = 'scroll': a rolled scroll tied with a silk ribbon; it unrolls downward -->
+    <div v-else-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'scroll'" class="gate-scroll">
+      <button type="button" class="hscroll" aria-label="Mở cuộn thư để xem gia phả" @click="openGate">
+        <span class="hscroll-body" aria-hidden="true">
+          <span class="hscroll-roll hscroll-roll--top"></span>
+          <span class="hscroll-paper">
+            <span class="hscroll-han">{{ props.hanTitle || '家譜' }}</span>
+            <span class="hscroll-title">{{ props.title }}</span>
+          </span>
+          <span class="hscroll-roll hscroll-roll--bottom"></span>
+          <span class="hscroll-tie">
+            <span class="hscroll-tag">{{ props.title }}</span>
+          </span>
+        </span>
+        <span class="gate-hint">Nhấn để mở dây cuộn thư</span>
+      </button>
+    </div>
+    <!-- entrance = 'seal': the family's name carved on a seal, stamped on paper -->
+    <div v-else-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'seal'" class="gate-seal">
+      <button type="button" class="seal" aria-label="Nhấn ấn để xem gia phả" @click="openGate">
+        <span class="seal-body" aria-hidden="true">
+          <span class="seal-stamp">
+            <span class="seal-chars" :class="{ 'seal-chars--one': sealChars.length < 3 }">
+              <span v-for="(char, index) in sealChars" :key="index">{{ char }}</span>
+            </span>
+          </span>
+          <span class="seal-title">{{ props.title }}</span>
+        </span>
+        <span class="gate-hint">Nhấn vào ấn để mở gia phả</span>
+      </button>
+    </div>
+    <!-- entrance = 'modern': a clean cover page -->
+    <div v-else-if="shown !== 'open' && shown !== 'welcome'" class="gate-modern">
+      <div class="modern-card">
+        <span class="modern-mark" aria-hidden="true">{{ props.hanTitle || '家譜' }}</span>
+        <p class="modern-eyebrow">Gia phả dòng họ</p>
+        <p class="modern-title">{{ props.title }}</p>
+        <p v-if="props.hanTitle" class="modern-han">{{ props.hanTitle }}</p>
+        <span class="modern-rule" aria-hidden="true"></span>
+        <p v-if="props.loiNgo.teaser" class="modern-teaser">{{ props.loiNgo.teaser }}</p>
+        <button type="button" class="modern-cta" @click="openGate">
+          Mở gia phả <span class="modern-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
     </div>
     </Transition>
   </div>
@@ -869,7 +926,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   box-shadow: inset 0 0 0 6px var(--lac-7e160f, #7e160f);
 }
 
-.book-hint {
+.gate-hint {
   padding: 0.35rem 0.9rem;
   border: 1px solid #c9a24a;
   border-radius: 999px;
@@ -879,11 +936,11 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   font-size: 0.95rem;
   font-weight: 600;
   white-space: nowrap;
-  animation: book-hint 2.4s ease-in-out infinite;
+  animation: gate-hint 2.4s ease-in-out infinite;
   transition: opacity 0.3s ease;
 }
 
-@keyframes book-hint {
+@keyframes gate-hint {
   50% {
     box-shadow: 0 0 0 6px rgba(246, 215, 124, 0.35);
   }
@@ -904,10 +961,473 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   translate: 50% 0;
 }
 
-.gate--unlocking .book-hint,
-.gate--opening .book-hint,
-.doors-fade-leave-active .book-hint {
+.gate--unlocking .gate-hint,
+.gate--opening .gate-hint,
+.doors-fade-leave-active .gate-hint {
   opacity: 0;
+}
+
+/* ==== the other first pages share the gate window ==== */
+.gate-scroll,
+.gate-seal,
+.gate-modern {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.hscroll,
+.seal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.hscroll:active,
+.seal:active {
+  transform: none;
+}
+
+.hscroll:focus-visible,
+.seal:focus-visible {
+  outline: none;
+}
+
+.hscroll:focus-visible .hscroll-body,
+.seal:focus-visible .seal-body {
+  outline: 3px solid #f3cf6e;
+  outline-offset: 8px;
+  border-radius: 8px;
+}
+
+/* ---- Cuộn thư: a rolled scroll hanging from a hook, tied with a silk ribbon ---- */
+.gate-scroll {
+  /* the scroll unrolls downward from a fixed top */
+  place-items: start center;
+  padding-top: clamp(70px, 13vh, 120px);
+  background: radial-gradient(ellipse at 50% 35%, rgba(255, 246, 214, 0.9), rgba(241, 223, 176, 0.3) 55%, transparent 75%);
+}
+
+.hscroll-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(620px, 80cqw);
+}
+
+/* the cord and the hook it hangs from */
+.hscroll-body::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 32%;
+  width: 36%;
+  height: 52px;
+  background:
+    linear-gradient(to top left, transparent calc(50% - 1.5px), #8a5a2b calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)) left / 50% 100% no-repeat,
+    linear-gradient(to top right, transparent calc(50% - 1.5px), #8a5a2b calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)) right / 50% 100% no-repeat;
+}
+
+.hscroll-body::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 46px);
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff0b8, #c99332 60%, #7a4f12);
+}
+
+/* paper rolled on a lacquered rod with gold end caps */
+.hscroll-roll {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 32px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f1e1b8 38%, #d9c28b 78%, #b8955a 100%);
+  box-shadow: 0 6px 12px rgba(40, 10, 4, 0.28);
+}
+
+.hscroll-roll::before,
+.hscroll-roll::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 50% 50%, #f3cf6e 0 4px, transparent 5px),
+    linear-gradient(var(--lac-7e160f, #7e160f), var(--lac-3e0b07, #3e0b07));
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.hscroll-roll::before {
+  left: -22px;
+}
+
+.hscroll-roll::after {
+  right: -22px;
+}
+
+.hscroll-paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: 94%;
+  height: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, rgba(120, 70, 20, 0.14), transparent 6%, transparent 94%, rgba(120, 70, 20, 0.14)),
+    linear-gradient(180deg, #fbf3dc, #f4e6c1);
+  border-left: 1px solid #c9a24a;
+  border-right: 1px solid #c9a24a;
+  transition: height 1.25s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.hscroll-han {
+  font-family: 'Ma Shan Zheng', 'LXGW WenKai TC', serif;
+  font-size: clamp(2.4rem, 10cqh, 4.6rem);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--lac-7a1d16, #7a1d16);
+}
+
+.hscroll-title {
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: clamp(0.85rem, 2.6cqh, 1.15rem);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #5a3518;
+}
+
+/* the silk ribbon around both rolls, with a name tag hanging from its knot */
+.hscroll-tie {
+  position: absolute;
+  z-index: 3;
+  top: -6px;
+  left: 50%;
+  width: 34px;
+  height: 76px;
+  margin-left: -17px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--lac-66110b, #66110b), var(--lac-a3241a, #a3241a) 50%, var(--lac-66110b, #66110b));
+  box-shadow: 0 3px 6px rgba(40, 10, 4, 0.35);
+  transition: opacity 0.35s ease, translate 0.45s ease;
+}
+
+.hscroll-tie::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff0b8, #c99332 60%, #7a4f12);
+}
+
+.hscroll-tag {
+  position: absolute;
+  top: calc(100% + 18px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid #c9a24a;
+  background: linear-gradient(180deg, #fffaf0, #f1e1b8);
+  box-shadow: 0 4px 10px rgba(40, 10, 4, 0.2);
+  color: var(--lac-7a1d16, #7a1d16);
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.hscroll-tag::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1px;
+  height: 18px;
+  background: #8a5a2b;
+}
+
+/* the hint sits below the tag */
+.gate-scroll .gate-hint {
+  margin-top: 4.25rem;
+  transition: opacity 0.3s ease, margin 1.25s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.gate--unlocking .hscroll-tie,
+.gate--opening .hscroll-tie,
+.doors-fade-leave-active .hscroll-tie {
+  opacity: 0;
+  translate: 0 40px;
+}
+
+.gate--opening .hscroll-paper,
+.doors-fade-leave-active .hscroll-paper {
+  height: min(50cqh, 400px);
+}
+
+/* ---- Ấn triện: the name carved on a seal, stamped on a sheet of paper ---- */
+.gate-seal {
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 250, 235, 0.95), rgba(241, 223, 176, 0.35) 58%, transparent 78%);
+}
+
+.seal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  padding: clamp(1.4rem, 5cqh, 2.4rem) clamp(1.6rem, 6cqh, 3rem) clamp(1.1rem, 4cqh, 1.8rem);
+  border: 1px solid #e3cf9e;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fffcf3, #f6ead0);
+  box-shadow:
+    0 18px 40px rgba(60, 30, 8, 0.18),
+    0 2px 6px rgba(60, 30, 8, 0.12);
+  transition: opacity 0.75s ease, scale 0.75s ease;
+}
+
+/* a "negative" seal: cream characters cut out of the colored stone, inside a double border */
+.seal-stamp {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(140px, 36cqh, 240px);
+  aspect-ratio: 1;
+  border-radius: 9%;
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.14), transparent 55%),
+    var(--lac-a3241a, #a3241a);
+  box-shadow:
+    inset 0 0 0 7px var(--lac-a3241a, #a3241a),
+    inset 0 0 0 10px #fbf3dc,
+    0 1px 0 rgba(0, 0, 0, 0.08);
+  rotate: -3deg;
+  transition: scale 0.25s ease, filter 0.25s ease;
+}
+
+.seal-stamp::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--lac-a3241a, #a3241a);
+  border-radius: 9%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seal-chars {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  height: 2.1em;
+  writing-mode: vertical-rl;
+  font-family: 'Ma Shan Zheng', 'LXGW WenKai TC', serif;
+  font-size: clamp(2.5rem, 12.5cqh, 4.8rem);
+  line-height: 1.05;
+  color: #fbf3dc;
+}
+
+.seal-chars--one {
+  height: auto;
+}
+
+.seal-title {
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: clamp(0.85rem, 2.6cqh, 1.1rem);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #3d2a17;
+}
+
+.seal:hover .seal-stamp {
+  scale: 1.03;
+}
+
+/* pressed down, then lifted off: a ring of ink spreads and the sheet fades */
+.gate--unlocking .seal-stamp {
+  scale: 0.9;
+  filter: brightness(0.88);
+}
+
+.gate--opening .seal-stamp::after {
+  animation: seal-ripple 0.8s ease-out both;
+}
+
+.gate--opening .seal-body,
+.doors-fade-leave-active .seal-body {
+  opacity: 0;
+  scale: 1.06;
+}
+
+@keyframes seal-ripple {
+  from {
+    opacity: 0.85;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
+
+/* ---- Hiện đại: a clean cover page, large type and one clear button ---- */
+.modern-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  width: min(1000px, 94cqw);
+  height: 88cqh;
+  padding: clamp(1.5rem, 7cqw, 5rem);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 90% at 88% 8%, rgba(255, 255, 255, 0.13), transparent 55%),
+    linear-gradient(135deg, var(--lac-7e160f, #7e160f), var(--lac-3e0b07, #3e0b07));
+  box-shadow:
+    0 30px 60px -22px rgba(40, 10, 4, 0.6),
+    inset 0 0 0 1px rgba(243, 207, 110, 0.32);
+  color: #fbf3dc;
+  text-align: left;
+  transition: opacity 0.7s ease, translate 0.7s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+/* the Hán title as a large, faint watermark */
+.modern-mark {
+  position: absolute;
+  top: 50%;
+  right: 0.15em;
+  translate: 0 -50%;
+  writing-mode: vertical-rl;
+  font-family: 'Ma Shan Zheng', 'LXGW WenKai TC', serif;
+  font-size: clamp(4.5rem, 18cqh, 11rem);
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(243, 207, 110, 0.09);
+  pointer-events: none;
+}
+
+.modern-eyebrow,
+.modern-teaser,
+.modern-cta {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.modern-eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: #e2b34d;
+}
+
+.modern-title {
+  position: relative;
+  max-width: 75%;
+  margin: 0.8rem 0 0;
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: clamp(1.9rem, 6cqw, 3.8rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+}
+
+.modern-han {
+  position: relative;
+  margin: 0.55rem 0 0;
+  font-family: 'Ma Shan Zheng', 'LXGW WenKai TC', serif;
+  font-size: clamp(1.4rem, 3.6cqw, 2.2rem);
+  line-height: 1;
+  color: #f3cf6e;
+}
+
+.modern-rule {
+  display: block;
+  width: 64px;
+  height: 2px;
+  margin: 1.5rem 0 1.15rem;
+  background: linear-gradient(90deg, #e2b34d, transparent);
+}
+
+.modern-teaser {
+  position: relative;
+  max-width: 34rem;
+  margin: 0;
+  font-size: clamp(0.92rem, 1.9cqw, 1.05rem);
+  line-height: 1.65;
+  white-space: pre-line;
+  color: rgba(251, 243, 220, 0.78);
+}
+
+.modern-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 2rem;
+  padding: 0.85rem 1.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: #fbf3dc;
+  color: var(--lac-5a120c, #5a120c);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.5);
+  transition: background 0.2s ease, translate 0.2s ease;
+}
+
+.modern-cta:hover {
+  background: #ffffff;
+  translate: 0 -1px;
+}
+
+.modern-cta:focus-visible {
+  outline: 3px solid #f3cf6e;
+  outline-offset: 3px;
+}
+
+.modern-arrow {
+  transition: translate 0.2s ease;
+}
+
+.modern-cta:hover .modern-arrow,
+.gate--unlocking .modern-arrow {
+  translate: 4px 0;
+}
+
+.gate--opening .modern-card,
+.doors-fade-leave-active .modern-card {
+  opacity: 0;
+  translate: 0 -24px;
 }
 
 /* tablets & phones: the câu đối scrolls hang beside the plaque. The door and the Lời ngỏ page move up
@@ -918,7 +1438,10 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   }
 
   .gate-doors,
-  .gate-book {
+  .gate-book,
+  .gate-scroll,
+  .gate-seal,
+  .gate-modern {
     left: 5.25rem;
     right: 5.25rem;
   }
@@ -931,12 +1454,23 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
 
 @media (max-width: 640px) {
   .gate-doors,
-  .gate-book {
+  .gate-book,
+  .gate-scroll,
+  .gate-seal,
+  .gate-modern {
     left: 3.65rem;
     right: 3.65rem;
   }
 
-  .book-hint {
+  .modern-card {
+    border-radius: 16px;
+  }
+
+  .modern-title {
+    max-width: 100%;
+  }
+
+  .gate-hint {
     padding: 0.3rem 0.75rem;
     font-size: 0.78rem;
   }
@@ -1212,7 +1746,13 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   .book,
   .book-body,
   .book-cover,
-  .book-hint {
+  .gate-hint,
+  .hscroll-paper,
+  .hscroll-tie,
+  .seal-body,
+  .seal-stamp,
+  .seal-stamp::after,
+  .modern-card {
     transition: none;
     animation: none;
   }

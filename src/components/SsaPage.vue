@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { MAX_BRANDING_LINE, MAX_SLUG, isValidSlug, slugify } from '../families'
 import { ENTRANCES, THEMES, VIEW_STYLES, findTheme, randomLook, themeVariables, type Entrance, type ViewStyle } from '../themes'
+import LookPicker from './LookPicker.vue'
 
 // SSA (super super admin): sees every gia phả with its links and passwords, creates new ones (random
 // look unless chosen), and changes a gia phả's name, color theme, view style and first page at once (no approval).
@@ -317,31 +318,7 @@ onMounted(() => {
             <small v-if="PATH_HINTS[createPathStatus]" class="path-hint" :class="`path-hint--${PATH_HINTS[createPathStatus]!.tone}`" role="status">{{ PATH_HINTS[createPathStatus]!.text(form.slug) }}</small>
             <small class="field-hint">Chữ thường không dấu, số và dấu gạch ngang. SSA có thể đổi sau (đường dẫn cũ tự chuyển sang đường dẫn mới).</small>
           </label>
-          <label class="field">
-            <span class="field-label">Màu sắc</span>
-            <span class="theme-select">
-              <span class="swatch" :style="form.theme === RANDOM ? undefined : themeVariables(form.theme)" :class="{ 'swatch--random': form.theme === RANDOM }"></span>
-              <select v-model="form.theme">
-                <option :value="RANDOM">🎲 Ngẫu nhiên</option>
-                <option v-for="theme in THEMES" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
-              </select>
-            </span>
-          </label>
-          <label class="field">
-            <span class="field-label">Kiểu giao diện</span>
-            <select v-model="form.viewStyle">
-              <option :value="RANDOM">🎲 Ngẫu nhiên</option>
-              <option v-for="style in VIEW_STYLES" :key="style.id" :value="style.id">{{ style.name }}</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">Trang đầu</span>
-            <select v-model="form.entrance">
-              <option :value="RANDOM">🎲 Ngẫu nhiên</option>
-              <option v-for="entrance in ENTRANCES" :key="entrance.id" :value="entrance.id">{{ entrance.name }}</option>
-            </select>
-            <small class="field-hint">Người xem thấy gì trước khi vào gia phả: cánh cửa có khóa, hoặc cuốn sách gia phả để lật bìa.</small>
-          </label>
+          <LookPicker v-model:theme="form.theme" v-model:view-style="form.viewStyle" v-model:entrance="form.entrance" allow-random />
           <div class="ssa-actions">
             <button type="submit" class="btn btn--primary" :disabled="isBusy || createPathStatus === 'taken'">
               {{ isBusy ? 'Đang tạo...' : 'Tạo gia phả' }}
@@ -405,27 +382,7 @@ onMounted(() => {
               <span class="field-label">Người liên hệ</span>
               <input v-model="editForm.contact" type="text" :maxlength="MAX_BRANDING_LINE" />
             </label>
-            <label class="field">
-              <span class="field-label">Màu sắc</span>
-              <span class="theme-select">
-                <span class="swatch" :style="themeVariables(editForm.theme)"></span>
-                <select v-model="editForm.theme">
-                  <option v-for="theme in THEMES" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
-                </select>
-              </span>
-            </label>
-            <label class="field">
-              <span class="field-label">Kiểu giao diện</span>
-              <select v-model="editForm.viewStyle">
-                <option v-for="style in VIEW_STYLES" :key="style.id" :value="style.id">{{ style.name }}</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">Trang đầu</span>
-              <select v-model="editForm.entrance">
-                <option v-for="entrance in ENTRANCES" :key="entrance.id" :value="entrance.id">{{ entrance.name }}</option>
-              </select>
-            </label>
+            <LookPicker v-model:theme="editForm.theme" v-model:view-style="editForm.viewStyle" v-model:entrance="editForm.entrance" />
             <div class="ssa-actions">
               <button type="button" class="btn btn--ghost" :disabled="isBusy" @click="randomizeEdit">🎲 Ngẫu nhiên</button>
               <button type="button" class="btn btn--ghost" :disabled="isBusy" @click="editingSlug = ''">Hủy</button>
@@ -604,16 +561,6 @@ onMounted(() => {
   border-radius: 5px;
   background: linear-gradient(var(--lac-a3241a, #a3241a), var(--lac-66110b, #66110b));
   box-shadow: inset 0 0 0 2px var(--lac-5a120c, #5a120c);
-}
-
-.swatch--random {
-  background: conic-gradient(var(--lac-a3241a, #a3241a), #2a7a5c, #2f4f9b, #6b3f8f, #7a5230, #5a6b2a, var(--lac-a3241a, #a3241a));
-}
-
-.theme-select {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .btn--ghost {
