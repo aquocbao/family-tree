@@ -8,7 +8,7 @@ A Vietnamese family-tree site (gia phả): Vue 3 + TypeScript + Vite SPA, deploy
 
 ## Commands
 
-- `npm run dev`: Vite dev server. A Vite plugin in `vite.config.ts` serves `/api/family-db` and reads/writes `src/data/family-db.json` directly on disk.
+- `npm run dev`: Vite dev server. A Vite plugin in `vite.config.ts` serves `/api/family-db` and reads/writes `src/data/family-db.json` (or `family-db.<slug>.json` for other families) directly on disk.
 - `npm run build`: `vue-tsc --noEmit` type-check, then `vite build` into `dist/`. This is the only check the project has. There are no tests and no linter.
 - Deploy: `npm run build && npx wrangler deploy`. Local Worker: `npx wrangler dev` (secrets go in `.dev.vars`).
 
@@ -18,21 +18,29 @@ A Vietnamese family-tree site (gia phả): Vue 3 + TypeScript + Vite SPA, deploy
 
 The `/api/family-db` contract (GET, PUT, and POST `/export`) is implemented in **three places**, and they must stay in sync:
 
-1. `vite.config.ts` (`familyDbPlugin`): dev middleware, stores data in `src/data/family-db.json`.
+1. `vite.config.ts` (`familyDbPlugin`): dev middleware, stores data in `src/data/family-db.json` (other families: `family-db.<slug>.json`).
 2. `worker/family-db.ts` (routed by `worker/index.ts`): production. It stores data in Workers KV (`FAMILY_DB_KV`, key `family-db`). When KV is empty it falls back to the bundled `src/data/family-db.json` as seed data.
 3. `src/data/family-db-api.ts`: the client. It validates the response and normalizes settings with defaults.
 
 Each one has its own member/settings validation and its own settings defaults. When you add a field to `FamilyMember` or `FamilyTreeSettings` (`src/types/family.ts`), update the validators and defaults in all three files. If you skip one, saves fail with a 400 or loads fail with a 500. `wrangler.toml` routes only `/api/*` to the Worker first, and everything else goes to the SPA.
 
+### Several families (dòng họ)
+
+There are two kinds of family:
+- **Built-in** families are listed in `src/families.ts` (`pham-thi`, `vo-thi`). Their paths and keys are `FAMILY_ADMIN_PATHS` and `FAMILY_KEYS` in `src/admin-paths.ts`.
+- **Created** families are made by the SSA (super super admin) on its secret page (`SSA_PATH`, password `SSA_KEY` or the `SSA_PASSWORD` secret). They are stored as one JSON record: KV key `families`, or `src/data/families.json` in dev. The server generates their admin keys and passwords. Their URLs are `/<slug>`, `/<slug>/<adminKey>`, `/<slug>/<superAdminKey>` and `/<slug>/dong-gop`.
+
+`worker/family-registry.ts` holds the family list, URL resolution and the SSA API (`/api/families`, `/api/families/resolve`, `/api/families/manage`). Both the Worker and the Vite plugin call it, so it exists once. The router has only `/` (the family picker, `FamilyPicker.vue`) and a catch-all. `FamilyPage.vue` asks `/api/families/resolve?path=` what the URL is, then renders `App` (with props `family`, `mode` and `paths`) or `SsaPage.vue`, and sends unknown URLs to `/`. This keeps every secret path out of the bundle. `src/admin-paths.ts` is server-only. The API takes `?family=<slug>`; without it, the API uses the first family. The first family keeps the original storage names: KV key `family-db`, `src/data/family-db.json`, and the unsuffixed browser storage keys and secrets. The other families use `family-db:<slug>`, `src/data/family-db.<slug>.json`, `<key>:<slug>` and `APPROVE_PASSWORD_<SLUG>`, and they start from `createSeedDatabase()`. `settings.branding` (title, Hán characters, footer contact) overrides the family's defaults. Only the values that differ from the defaults are stored, and empty means "use the default", so the server comparison treats missing and empty as equal. `FamilyPage.vue` keys `App` by family, so switching families remounts it.
+
 ### Approval workflow (approved vs pending)
 
 The database holds two copies: `members`/`settings` (approved, shown publicly) and `pendingMembers`/`pendingSettings`/`pendingUpdatedAt` (drafts).
 
-- Routes (`src/router.ts`): `/` is public and shows approved data only (old `/view` links and unknown paths redirect there). `ADMIN_PATH`, `SUPER_ADMIN_PATH` and `CONTRIBUTOR_PATH` are secret URLs defined in `src/admin-paths.ts`. All routes render the same `App.vue`, which works out a `mode` from `route.name`.
+- Pages: `/<slug>` is public and shows approved data only (old `/view` links and unknown paths redirect to `/`). Each family has secret admin, super-admin and contributor URLs (see "Several families"). The server resolves them, and `App.vue` gets the mode as a prop.
 - Admin edits write only the pending copy, and the PUT needs no password.
 - Contributor mode ("Người đóng góp") is a restricted admin: it can add members and edit, hide or delete only *new* members (in pending but not in the approved data, shown with a "Mới" tag), and it cannot change settings, Lễ Tết or Lời ngỏ. This is enforced in `App.vue` (`canManageMember`, provided to `PersonCard`), not on the server.
 - In super-admin mode you can approve (pending → approved), reject (discard pending), or download the JSON. The server compares stored data to incoming data with a canonical JSON comparison. Any change to approved data, or dropping pending, requires the `X-Approve-Password` header (`APPROVE_KEY`, or the `APPROVE_PASSWORD` secret). Export requires `X-Download-Password` (`DOWNLOAD_KEY`, or the `DOWNLOAD_PASSWORD` secret/env).
-- `src/admin-paths.ts` holds the keys. Only server code (`worker/`, `vite.config.ts`) may import `APPROVE_KEY`/`DOWNLOAD_KEY`. Never import them from `src/` client code, or they end up in the browser bundle.
+- `src/admin-paths.ts` holds the secret paths and keys. Only server code (`worker/`, `vite.config.ts`) may import it. Never import it from `src/` client code, or the secrets end up in the browser bundle.
 
 ### Data model quirks
 

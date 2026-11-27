@@ -1,5 +1,6 @@
 import type { LunarEvent } from '../utils/lunar-events'
 import type { LoiNgo } from '../data/loi-ngo'
+import type { FamilyBranding } from '../families'
 
 export type FamilyGender = 'female' | 'male' | 'other'
 
@@ -61,5 +62,7 @@ export interface FamilyTreeSettings {
   lunarEvents?: LunarEvent[]
   /** Lời ngỏ text (editable in admin). Missing = DEFAULT_LOI_NGO. */
   loiNgo?: LoiNgo
+  /** Name on the title plaque / footer contact (editable by super admin). Missing = the family's defaults. */
+  branding?: FamilyBranding
   showDateInfo?: boolean
 }

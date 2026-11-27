@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { ADMIN_PATH, CONTRIBUTOR_PATH, SUPER_ADMIN_PATH } from './admin-paths'
+import { useRouter } from 'vue-router'
+import {
+  MAX_BRANDING_LINE,
+  cleanBranding,
+  resolveBranding,
+  type AppMode,
+  type FamilyAdminPaths,
+  type FamilyBranding,
+  type FamilyConfig,
+} from './families'
 import FamilyTree from './components/FamilyTree.vue'
 import SearchableMemberSelect from './components/SearchableMemberSelect.vue'
 import GateDoor from './components/GateDoor.vue'
@@ -14,7 +22,7 @@ const APP_VERSION_LABEL = (() => {
   const date = `${pad(built.getDate())}/${pad(built.getMonth() + 1)}/${built.getFullYear()}`
   return `${__APP_VERSION__}${__APP_COMMIT__ ? ` (${__APP_COMMIT__})` : ''} · ${date}`
 })()
-import { fetchFamilyDatabase, saveFamilyDatabase } from './data/family-db-api'
+import { familyDbUrl, fetchFamilyDatabase, saveFamilyDatabase } from './data/family-db-api'
 import { solarDateTextToLunarText } from './utils/lunar'
 import { formatSolarDate, getUpcomingLunarEvents } from './utils/anniversary'
 import { isDeceased as isDeceasedMember } from './utils/memorial'
@@ -58,8 +66,13 @@ type MemberForm = {
   deceased: boolean
 }
 
-/** contributor ("Người đóng góp"): may only add members and edit/delete members not approved yet */
-type AppMode = 'view' | 'admin' | 'super-admin' | 'contributor'
+// The dòng họ, mode and the management links this page may show: resolved from the URL by the server
+// (FamilyPage.vue). FamilyPage re-creates App when the family changes, so `family` is fixed.
+const props = defineProps<{ family: FamilyConfig; mode: AppMode; paths: Partial<FamilyAdminPaths> }>()
+const family = props.family
+const familyPaths = computed(() => ({ admin: '', superAdmin: '', contributor: '', ...props.paths }))
+// FamilyTree / GateDoor keep per-family browser storage
+provide('familySlug', family.slug)
 
 const approvedMembers = ref<FamilyMember[]>([])
 const pendingMembers = ref<FamilyMember[] | null>(null)
@@ -193,6 +206,21 @@ const notificationMonths = ref(3)
 const lunarEvents = ref<LunarEvent[]>(cloneLunarEvents(DEFAULT_LUNAR_EVENTS))
 // Lời ngỏ shown in the current mode (approved on the view page, pending in admin); saved with its own button
 const loiNgo = ref<LoiNgoContent>(cloneLoiNgo(DEFAULT_LOI_NGO))
+// Name on the plaque / footer contact as saved (undefined = the family's defaults), same approval flow
+const branding = ref<FamilyBranding | undefined>(undefined)
+const shownBranding = computed(() => resolveBranding(family, branding.value))
+// Footer: "liên hệ ông <strong>PHẠM THÀNH CÔNG</strong>" (the name in bold, not the honorific)
+const contactParts = computed(() => {
+  const match = /^(ông|bà|anh|chị|cô|chú|bác|thầy)\s+(.+)$/i.exec(shownBranding.value.contact)
+  return match ? { honorific: `${match[1]} `, name: match[2] } : { honorific: '', name: shownBranding.value.contact }
+})
+watch(
+  () => [shownBranding.value.hanTitle, shownBranding.value.title].filter(Boolean).join(' · '),
+  (title) => {
+    document.title = title
+  },
+  { immediate: true },
+)
 const hasLoadedDatabase = ref(false)
 const suppressSettingsSync = ref(false)
 // Câu đối ca ngợi đức tổ và gia đạo hưng thịnh (read top → bottom).
@@ -324,24 +352,10 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(titleShrinkFrame)
 })
 
-const route = useRoute()
 const router = useRouter()
 
-const mode = computed<AppMode>(() => {
-  if (route.name === 'admin') {
-    return 'admin'
-  }
-
-  if (route.name === 'super-admin') {
-    return 'super-admin'
-  }
-
-  if (route.name === 'contributor') {
-    return 'contributor'
-  }
-
-  return 'view'
-})
+// contributor ("Người đóng góp"): may only add members and edit/delete members not approved yet
+const mode = computed<AppMode>(() => props.mode)
 
 const isSuperAdminMode = computed(() => mode.value === 'super-admin')
 const isContributorMode = computed(() => mode.value === 'contributor')
@@ -476,7 +490,7 @@ const downloadDatabaseJson = async (): Promise<void> => {
   downloadError.value = ''
   try {
     // The server checks the password and returns exactly what is stored (approved + pending).
-    const response = await fetch('/api/family-db/export', {
+    const response = await fetch(familyDbUrl(family.slug, '/export'), {
       method: 'POST',
       cache: 'no-store',
       headers: { 'X-Download-Password': downloadPassword.value },
@@ -502,7 +516,7 @@ const downloadDatabaseJson = async (): Promise<void> => {
     const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`
     const link = document.createElement('a')
     link.href = url
-    link.download = `family-db_${stamp}.json`
+    link.download = `family-db_${family.slug}_${stamp}.json`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -627,6 +641,11 @@ const applyTreeSettings = (settings: FamilyTreeSettings): void => {
     loiNgo.value = nextLoiNgo
     resetLoiNgoDraft()
   }
+  const nextBranding = cleanBranding(settings.branding)
+  if (JSON.stringify(nextBranding) !== JSON.stringify(branding.value)) {
+    branding.value = nextBranding
+    resetBrandingDraft()
+  }
 }
 
 const getTreeSettings = (): FamilyTreeSettings => ({
@@ -638,6 +657,7 @@ const getTreeSettings = (): FamilyTreeSettings => ({
   notificationMonths: notificationMonths.value,
   lunarEvents: cloneLunarEvents(lunarEvents.value),
   loiNgo: cloneLoiNgo(loiNgo.value),
+  branding: cleanBranding(branding.value),
 })
 
 const applyLoadedState = (database: FamilyDatabase): void => {
@@ -685,7 +705,7 @@ const loadMembers = async (): Promise<void> => {
   isLoading.value = true
 
   try {
-    const loadedDatabase = await fetchFamilyDatabase()
+    const loadedDatabase = await fetchFamilyDatabase(family.slug)
     applyLoadedState(loadedDatabase)
     syncTreeSettingsForCurrentMode()
     hasLoadedDatabase.value = true
@@ -795,7 +815,7 @@ const persistMembers = async (
       nextPendingUpdatedAt: shouldWritePending ? new Date().toISOString() : undefined,
     })
 
-    await saveFamilyDatabase(nextDatabase)
+    await saveFamilyDatabase(family.slug, nextDatabase)
     if (shouldWritePending) {
       pendingMembers.value = cloneMembers(nextMembers)
       pendingSettings.value = cloneSettings(nextSettings)
@@ -1025,7 +1045,7 @@ const approvePendingChanges = async (): Promise<void> => {
       nextPendingUpdatedAt: undefined,
     })
 
-    await saveFamilyDatabase(nextDatabase, { approvePassword: approvePassword.value })
+    await saveFamilyDatabase(family.slug, nextDatabase, { approvePassword: approvePassword.value })
     closeApprovePrompt()
     approvedMembers.value = nextApprovedMembers
     approvedSettings.value = nextApprovedSettings
@@ -1063,7 +1083,7 @@ const rejectPendingChanges = async (): Promise<void> => {
       nextPendingUpdatedAt: undefined,
     })
 
-    await saveFamilyDatabase(nextDatabase, { approvePassword: approvePassword.value })
+    await saveFamilyDatabase(family.slug, nextDatabase, { approvePassword: approvePassword.value })
     closeApprovePrompt()
     pendingMembers.value = null
     pendingSettings.value = null
@@ -1105,12 +1125,12 @@ const setMode = (nextMode: AppMode): void => {
 
   const nextPath =
     nextMode === 'admin'
-      ? ADMIN_PATH
+      ? familyPaths.value.admin
       : nextMode === 'super-admin'
-        ? SUPER_ADMIN_PATH
+        ? familyPaths.value.superAdmin
         : nextMode === 'contributor'
-          ? CONTRIBUTOR_PATH
-          : '/'
+          ? familyPaths.value.contributor
+          : `/${family.slug}`
   void router.push(nextPath)
 }
 
@@ -1174,6 +1194,7 @@ watch([showBirthDate, showDeathDate, showSpouseInfo, showViewDetailAction, notif
       notificationMonths: nextMonths,
       lunarEvents: cloneLunarEvents(nextEvents),
       loiNgo: cloneLoiNgo(loiNgo.value),
+      branding: cleanBranding(branding.value),
     },
   )
   if (!saved) {
@@ -1337,7 +1358,53 @@ const loiNgoDirty = computed(
 
 const restoreDefaultLoiNgo = (): void => {
   loiNgoMessage.value = ''
-  loiNgoDraft.value = toLoiNgoDraft(DEFAULT_LOI_NGO)
+  loiNgoDraft.value = toLoiNgoDraft(family.defaultLoiNgo)
+}
+
+// ---- Tên dòng họ (title plaque, Hán characters, footer contact): draft + "Lưu" → pending, like Lời ngỏ ----
+type BrandingDraft = Required<FamilyBranding>
+const toBrandingDraft = (): BrandingDraft => ({ ...shownBranding.value })
+const brandingDraft = ref<BrandingDraft>(toBrandingDraft())
+const brandingError = ref('')
+const brandingMessage = ref('')
+
+function resetBrandingDraft(): void {
+  brandingDraft.value = toBrandingDraft()
+  brandingError.value = ''
+}
+
+/** Only what differs from the family's defaults is stored, so the defaults can still change later. */
+const brandingFromDraft = (draft: BrandingDraft): FamilyBranding | undefined =>
+  cleanBranding({
+    title: draft.title.trim() === family.title ? '' : draft.title,
+    hanTitle: draft.hanTitle.trim() === family.hanTitle ? '' : draft.hanTitle,
+    contact: draft.contact.trim() === family.contact ? '' : draft.contact,
+  })
+
+const brandingDirty = computed(
+  () => JSON.stringify(brandingFromDraft(brandingDraft.value)) !== JSON.stringify(cleanBranding(branding.value)),
+)
+
+const restoreDefaultBranding = (): void => {
+  brandingMessage.value = ''
+  brandingDraft.value = { title: family.title, hanTitle: family.hanTitle, contact: family.contact }
+}
+
+const saveBranding = async (): Promise<void> => {
+  if (!canEditSettings.value) return
+  brandingMessage.value = ''
+  brandingError.value = ''
+  const next = brandingFromDraft(brandingDraft.value)
+  const previous = branding.value
+  branding.value = next
+  const saved = await persistMembers(cloneMembers(members.value), getTreeSettings())
+  if (saved) {
+    resetBrandingDraft()
+    brandingMessage.value = 'Đã lưu tên dòng họ (vào bản chờ duyệt).'
+  } else {
+    branding.value = previous
+    brandingError.value = 'Không lưu được tên dòng họ. Vui lòng thử lại.'
+  }
 }
 
 const saveLoiNgo = async (): Promise<void> => {
@@ -1385,8 +1452,8 @@ onMounted(async () => {
     <div ref="headerBandRef" class="header-band">
       <div class="header-band-bar">
         <header ref="appHeaderRef" class="app-header">
-          <h1>范氏家谱</h1>
-          <h2>PHẠM THỊ GIA PHẢ</h2>
+          <h1 v-if="shownBranding.hanTitle">{{ shownBranding.hanTitle }}</h1>
+          <h2>{{ shownBranding.title }}</h2>
         </header>
       </div>
     </div>
@@ -1438,11 +1505,11 @@ onMounted(async () => {
       </p>
       <p class="mode-url">
         Đường dẫn:
-        <code>{{ mode === 'super-admin' ? SUPER_ADMIN_PATH : mode === 'contributor' ? CONTRIBUTOR_PATH : ADMIN_PATH }}</code>
+        <code>{{ mode === 'super-admin' ? familyPaths.superAdmin : mode === 'contributor' ? familyPaths.contributor : familyPaths.admin }}</code>
       </p>
       <!-- the super admin hands this link to people who may only add new members -->
       <p v-if="isSuperAdminMode" class="mode-url">
-        Đường dẫn cho người đóng góp: <code>{{ CONTRIBUTOR_PATH }}</code>
+        Đường dẫn cho người đóng góp: <code>{{ familyPaths.contributor }}</code>
       </p>
       <div v-if="isSuperAdminMode" class="download-row">
         <button v-if="!isDownloadPromptOpen" type="button" class="download-btn" @click="openDownloadPrompt">
@@ -1679,6 +1746,43 @@ onMounted(async () => {
         <header class="panel-head">
           <div>
             <h2>
+              Tên dòng họ
+              <span v-if="brandingDirty" class="dirty-badge">Chưa lưu</span>
+            </h2>
+            <p class="panel-sub">Hiện trên bảng tiêu đề, trang mở cửa và cuối trang. Để trống = dùng tên mặc định.</p>
+          </div>
+        </header>
+
+        <div class="loingo-grid">
+          <label class="field">
+            <span class="field-label">Chữ Hán</span>
+            <input v-model="brandingDraft.hanTitle" type="text" class="loingo-input" :maxlength="MAX_BRANDING_LINE" :placeholder="family.hanTitle" />
+          </label>
+          <label class="field">
+            <span class="field-label">Tên gia phả</span>
+            <input v-model="brandingDraft.title" type="text" class="loingo-input" :maxlength="MAX_BRANDING_LINE" :placeholder="family.title" />
+          </label>
+          <label class="field">
+            <span class="field-label">Người liên hệ <small class="field-hint">(cuối trang; để trống = không hiện)</small></span>
+            <input v-model="brandingDraft.contact" type="text" class="loingo-input" :maxlength="MAX_BRANDING_LINE" placeholder="Ví dụ: ông PHẠM THÀNH CÔNG" />
+          </label>
+        </div>
+
+        <div class="events-actions">
+          <button type="button" class="btn btn--ghost" @click="restoreDefaultBranding">Khôi phục mặc định</button>
+          <span class="events-actions-spacer"></span>
+          <button type="button" class="btn" :disabled="!brandingDirty" @click="resetBrandingDraft">Hủy thay đổi</button>
+          <button type="button" class="btn btn--primary" :disabled="!brandingDirty || isSaving" @click="saveBranding">
+            Lưu tên dòng họ
+          </button>
+        </div>
+        <p v-if="brandingError" class="form-error" role="alert">{{ brandingError }}</p>
+        <p v-else-if="brandingMessage" class="lunar-events-message">{{ brandingMessage }}</p>
+      </section>
+      <section class="loingo-panel">
+        <header class="panel-head">
+          <div>
+            <h2>
               Lời ngỏ
               <span v-if="loiNgoDirty" class="dirty-badge">Chưa lưu</span>
             </h2>
@@ -1731,7 +1835,13 @@ onMounted(async () => {
     <p v-else-if="loadingError" class="status-message error">{{ loadingError }}</p>
 
     <!-- View page: the tree sits behind a closed door; click the lock to open it -->
-    <GateDoor :enabled="!isEditableMode" :loi-ngo="loiNgo" @phase="onGatePhase">
+    <GateDoor
+      :enabled="!isEditableMode"
+      :loi-ngo="loiNgo"
+      :han-title="shownBranding.hanTitle"
+      :title="shownBranding.title"
+      @phase="onGatePhase"
+    >
     <!-- Behind the door too: shown (collapsed) once the visitor has gone in, never over the door or the Lời ngỏ page -->
     <LoiNgo :content="loiNgo" />
     <!-- Admin: add/edit member form right above the gia phả, so "Sửa" on a card lands next to the tree -->
@@ -1959,8 +2069,9 @@ onMounted(async () => {
     </GateDoor>
 
     <footer class="app-footer">
-      <p class="footer-contact">
-        Mọi thông tin bổ sung hoặc góp ý cho gia phả, xin vui lòng liên hệ ông <strong>PHẠM THÀNH CÔNG</strong>.
+      <p v-if="shownBranding.contact" class="footer-contact">
+        Mọi thông tin bổ sung hoặc góp ý cho gia phả, xin vui lòng liên hệ
+        {{ contactParts.honorific }}<strong>{{ contactParts.name }}</strong>.
         <br />Xin chân thành cảm ơn!
       </p>
       <p class="footer-version">Phiên bản {{ APP_VERSION_LABEL }}</p>

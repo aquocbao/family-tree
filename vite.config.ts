@@ -4,11 +4,44 @@ import { execSync } from 'node:child_process'
 import { promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage } from 'node:http'
-import { APPROVE_KEY, DOWNLOAD_KEY } from './src/admin-paths'
 import { DEFAULT_LUNAR_EVENTS, isValidLunarEventList } from './src/utils/lunar-events'
 import { DEFAULT_LOI_NGO, isValidLoiNgo } from './src/data/loi-ngo'
+import {
+  DEFAULT_FAMILY,
+  cleanBranding,
+  createSeedDatabase,
+  familySuffix,
+  isValidBranding,
+  type FamilyBranding,
+  type FamilyConfig,
+} from './src/families'
+import { familyPasswords, getFamily, handleFamiliesApi, type RegistryStore } from './worker/family-registry'
 
-const dbFilePath = path.resolve(import.meta.dirname, 'src/data/family-db.json')
+// One JSON file per dòng họ: src/data/family-db.json (first family), src/data/family-db.<slug>.json (others)
+const dbFilePathOf = (family: FamilyConfig): string =>
+  path.resolve(import.meta.dirname, `src/data/family-db${familySuffix(family, '.')}.json`)
+
+// Families created on the SSA page (dev copy of the KV record "families")
+const registryFilePath = path.resolve(import.meta.dirname, 'src/data/families.json')
+const registryStore: RegistryStore = {
+  get: async () => {
+    try {
+      return await fs.readFile(registryFilePath, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  },
+  put: async (value) => {
+    await fs.writeFile(registryFilePath, `${value}\n`, 'utf8')
+  },
+}
+
+/** ?family=<slug> on the request (none = the first family); undefined if unknown. */
+const familyOfRequest = async (request: IncomingMessage): Promise<FamilyConfig | undefined> => {
+  const slug = new URL(request.url ?? '/', 'http://localhost').searchParams.get('family')
+  return slug === null ? DEFAULT_FAMILY : getFamily(registryStore, slug)
+}
 
 type RawMember = {
   id?: unknown
@@ -40,6 +73,7 @@ type RawSettings = {
   notificationMonths?: unknown
   lunarEvents?: unknown
   loiNgo?: unknown
+  branding?: unknown
 }
 
 const createDefaultDatabase = (): {
@@ -142,7 +176,8 @@ const isValidSettings = (value: unknown): value is RawSettings => {
         settings.notificationMonths >= 0 &&
         settings.notificationMonths <= 12)) &&
     (settings.lunarEvents === undefined || isValidLunarEventList(settings.lunarEvents)) &&
-    (settings.loiNgo === undefined || isValidLoiNgo(settings.loiNgo))
+    (settings.loiNgo === undefined || isValidLoiNgo(settings.loiNgo)) &&
+    (settings.branding === undefined || isValidBranding(settings.branding))
   )
 }
 
@@ -176,11 +211,19 @@ const withDefaultSettings = (value: unknown): Record<string, unknown> => {
     notificationMonths: s.notificationMonths ?? 3,
     lunarEvents: s.lunarEvents ?? DEFAULT_LUNAR_EVENTS,
     loiNgo: s.loiNgo ?? DEFAULT_LOI_NGO,
+    branding: cleanBranding(s.branding as FamilyBranding | undefined),
   }
 }
 
-const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APPROVE_KEY) => {
+// Passwords per family: DOWNLOAD_PASSWORD / APPROVE_PASSWORD (first family), …_VO_THI, … and SSA_PASSWORD
+// in .env.local override the stored keys.
+const familyDbPlugin = (env: Record<string, string>) => {
   let writeQueue: Promise<void> = Promise.resolve()
+  const secrets = (name: string): string => env[name] ?? ''
+  const passwordOf = async (base: 'DOWNLOAD_PASSWORD' | 'APPROVE_PASSWORD', family: FamilyConfig): Promise<string> => {
+    const passwords = await familyPasswords(registryStore, secrets, family)
+    return base === 'DOWNLOAD_PASSWORD' ? passwords.download : passwords.approve
+  }
 
   return {
     name: 'family-db-api',
@@ -200,6 +243,39 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
       ) => void
     }
   }) {
+    // The list of families, URL → page, and the SSA page (same code as the Worker)
+    server.middlewares.use('/api/families', (req, res) => {
+      // connect strips the mount path from req.url; originalUrl keeps it
+      const url = new URL((req as IncomingMessage & { originalUrl?: string }).originalUrl ?? req.url ?? '/', 'http://localhost')
+      const sendJson = (statusCode: number, payload: unknown, headers: Record<string, string> = {}): void => {
+        res.statusCode = statusCode
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+        res.end(JSON.stringify(payload))
+      }
+      void handleFamiliesApi(
+        {
+          method: req.method ?? 'GET',
+          pathname: url.pathname,
+          searchParams: url.searchParams,
+          header: (name) => {
+            const value = req.headers[name.toLowerCase()]
+            return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
+          },
+          text: () => readRequestBody(req),
+        },
+        registryStore,
+        secrets,
+      )
+        .then((result) =>
+          result ? sendJson(result.status, result.payload, result.headers) : sendJson(404, { error: 'Không tìm thấy.' }),
+        )
+        .catch((error: unknown) => {
+          const detail = error instanceof Error ? ` ${error.message}` : ''
+          sendJson(500, { error: `Không thể xử lý danh sách gia phả.${detail}` })
+        })
+    })
+
     // Dev version of the authenticated download (password from DOWNLOAD_PASSWORD in .env.local).
     server.middlewares.use('/api/family-db/export', (req, res, next) => {
       if (req.method !== 'POST') {
@@ -213,6 +289,14 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
         res.end(JSON.stringify(payload))
       }
 
+      void (async () => {
+      const family = await familyOfRequest(req)
+      if (!family) {
+        sendJson(404, { error: 'Không tìm thấy dòng họ.' })
+        return
+      }
+
+      const downloadPassword = await passwordOf('DOWNLOAD_PASSWORD', family)
       if (!downloadPassword) {
         sendJson(503, { error: 'Chưa cấu hình mật khẩu tải file: thêm DOWNLOAD_PASSWORD vào .env.local.' })
         return
@@ -224,8 +308,8 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
         return
       }
 
-      void fs
-        .readFile(dbFilePath, 'utf8')
+      await fs
+        .readFile(dbFilePathOf(family), 'utf8')
         .then((content) => {
           res.statusCode = 200
           res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -235,6 +319,10 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
           const detail = error instanceof Error ? ` ${error.message}` : ''
           sendJson(500, { error: `Không thể đọc file family-db.json.${detail}` })
         })
+      })().catch((error: unknown) => {
+        const detail = error instanceof Error ? ` ${error.message}` : ''
+        sendJson(500, { error: `Không thể tải file.${detail}` })
+      })
     })
 
     server.middlewares.use('/api/family-db', (req, res, next) => {
@@ -243,6 +331,18 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(JSON.stringify(payload))
       }
+
+      if (req.method !== 'GET' && req.method !== 'PUT') {
+        next()
+        return
+      }
+
+      void familyOfRequest(req).then((family) => {
+      if (!family) {
+        sendJson(404, { error: 'Không tìm thấy dòng họ.' })
+        return
+      }
+      const dbFilePath = dbFilePathOf(family)
 
       if (req.method === 'GET') {
         void (async () => {
@@ -256,7 +356,8 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
                 throw error
               }
 
-              const defaultDatabase = createDefaultDatabase()
+              const defaultDatabase =
+                family.slug === DEFAULT_FAMILY.slug ? createDefaultDatabase() : createSeedDatabase(family)
               await fs.mkdir(path.dirname(dbFilePath), { recursive: true })
               await fs.writeFile(dbFilePath, `${JSON.stringify(defaultDatabase, null, 2)}\n`, 'utf8')
               sendJson(200, defaultDatabase)
@@ -420,7 +521,8 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
             const hadPending = Array.isArray(current.pendingMembers) && current.pendingMembers.length > 0
             const keepsPending = Array.isArray(payload.pendingMembers) && payload.pendingMembers.length > 0
             const discardsPending = hadPending && !keepsPending
-            if ((changesApproved || discardsPending) && req.headers['x-approve-password'] !== approvePassword) {
+            const approvePassword = await passwordOf('APPROVE_PASSWORD', family)
+            if ((changesApproved || discardsPending) && (!approvePassword || req.headers['x-approve-password'] !== approvePassword)) {
               setTimeout(() => sendJson(401, { error: 'Sai mật khẩu phê duyệt.' }), 800)
               return
             }
@@ -454,7 +556,10 @@ const familyDbPlugin = (downloadPassword?: string, approvePassword: string = APP
         return
       }
 
-      next()
+      }).catch((error: unknown) => {
+        const detail = error instanceof Error ? ` ${error.message}` : ''
+        sendJson(500, { error: `Không thể đọc danh sách gia phả.${detail}` })
+      })
     })
   },
   }
@@ -489,7 +594,7 @@ const restartOnPackageJsonChange = (): Plugin => ({
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
-    plugins: [vue(), restartOnPackageJsonChange(), familyDbPlugin(env.DOWNLOAD_PASSWORD || DOWNLOAD_KEY, env.APPROVE_PASSWORD || APPROVE_KEY)],
+    plugins: [vue(), restartOnPackageJsonChange(), familyDbPlugin(env)],
     define: {
       __APP_VERSION__: JSON.stringify(appVersion()),
       __APP_COMMIT__: JSON.stringify(gitCommit()),

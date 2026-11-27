@@ -6,6 +6,7 @@ import FamilyTreeNode from './FamilyTreeNode.vue'
 import SearchableMemberSelect from './SearchableMemberSelect.vue'
 import '../house-view.css'
 import { isHouseView, setHouseView } from '../view-style'
+import { familyStorageKey } from '../families'
 import type { FamilyMember, FamilyUnit } from '../types/family'
 import type { LunarEvent } from '../utils/lunar-events'
 import { honorific, isDeceased, memorialPlaceLabel } from '../utils/memorial'
@@ -49,7 +50,9 @@ const lineageKey = ref<string | null>(null)
 const lineageMemberId = ref<string | null>(null)
 
 /* "Mặc định" (★ on a card): this browser opens the tree on that person. Kept in localStorage. */
-const DEFAULT_MEMBER_KEY = 'gia-pha-default-member'
+// per family: member IDs of different dòng họ must not mix
+const familySlug = inject<string | undefined>('familySlug', undefined)
+const DEFAULT_MEMBER_KEY = familyStorageKey('gia-pha-default-member', familySlug)
 const readDefaultMember = (): string | null => {
   try {
     return localStorage.getItem(DEFAULT_MEMBER_KEY)
@@ -77,7 +80,7 @@ interface SavedLineage {
   name: string
   memberId: string
 }
-const SAVED_LINEAGES_KEY = 'gia-pha-saved-lineages'
+const SAVED_LINEAGES_KEY = familyStorageKey('gia-pha-saved-lineages', familySlug)
 const readSavedLineages = (): SavedLineage[] => {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(SAVED_LINEAGES_KEY) ?? '[]')

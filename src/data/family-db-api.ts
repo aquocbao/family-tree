@@ -1,6 +1,7 @@
 import type { FamilyDatabase } from '../types/family'
 import { DEFAULT_LUNAR_EVENTS, cloneLunarEvents, isValidLunarEventList } from '../utils/lunar-events'
 import { DEFAULT_LOI_NGO, cloneLoiNgo, isValidLoiNgo } from './loi-ngo'
+import { cleanBranding, isValidBranding } from '../families'
 
 const defaultSettings = {
   showBirthDate: true,
@@ -35,6 +36,7 @@ const normalizeSettings = (settings?: FamilyDatabase['settings']): NonNullable<F
       isValidLunarEventList(settings?.lunarEvents) ? settings.lunarEvents : DEFAULT_LUNAR_EVENTS,
     ),
     loiNgo: cloneLoiNgo(isValidLoiNgo(settings?.loiNgo) ? settings.loiNgo : DEFAULT_LOI_NGO),
+    branding: cleanBranding(isValidBranding(settings?.branding) ? settings.branding : undefined),
   }
 }
 
@@ -55,12 +57,17 @@ const hasValidBooleanFields = (settings?: FamilyDatabase['settings']): boolean =
     (settings.showDateInfo === undefined || typeof settings.showDateInfo === 'boolean') &&
     (settings.notificationMonths === undefined || isValidNotificationMonths(settings.notificationMonths)) &&
     (settings.lunarEvents === undefined || isValidLunarEventList(settings.lunarEvents)) &&
-    (settings.loiNgo === undefined || isValidLoiNgo(settings.loiNgo))
+    (settings.loiNgo === undefined || isValidLoiNgo(settings.loiNgo)) &&
+    (settings.branding === undefined || isValidBranding(settings.branding))
   )
 }
 
-export const fetchFamilyDatabase = async (): Promise<FamilyDatabase> => {
-  const response = await fetch('/api/family-db')
+/** API URL of one family's data (src/families.ts) */
+export const familyDbUrl = (family: string, path = ''): string =>
+  `/api/family-db${path}?family=${encodeURIComponent(family)}`
+
+export const fetchFamilyDatabase = async (family: string): Promise<FamilyDatabase> => {
+  const response = await fetch(familyDbUrl(family))
 
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response))
@@ -97,10 +104,11 @@ export const fetchFamilyDatabase = async (): Promise<FamilyDatabase> => {
 }
 
 export const saveFamilyDatabase = async (
+  family: string,
   database: FamilyDatabase,
   options: { approvePassword?: string } = {},
 ): Promise<void> => {
-  const response = await fetch('/api/family-db', {
+  const response = await fetch(familyDbUrl(family), {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',

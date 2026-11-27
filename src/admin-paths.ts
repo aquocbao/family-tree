@@ -1,3 +1,12 @@
+// SERVER-ONLY: only worker/ and vite.config.ts import this file. The browser asks the server which
+// page a URL is (/api/families/resolve), so none of these paths or keys are in the browser bundle.
+import type { FamilyAdminPaths } from './families'
+
+// SSA (super super admin): creates new gia phả. Its page and the password it must type.
+// A Cloudflare secret SSA_PASSWORD, if set, takes priority over SSA_KEY.
+export const SSA_PATH = '/WAYE4jLcJjrbALHZpbqjimkDn3oHopic0A3tGSIG5xh5qzHz'
+export const SSA_KEY = 'hi99hiUKfgDfljPsqYype8eGLLVAP6mB'
+
 // Secret paths for the management pages (the old /admin and /super-admin no longer work).
 export const ADMIN_PATH = '/Nwd4aJiepNwDiD9BmRNrHnbYVqcGqqoyrLOW5r4h51RKMCf5JsTV2Z8gZQMWIkqUggsh0I47iXpeG6ATXUCYoGbWrvtucAKP'
 export const SUPER_ADMIN_PATH = '/4aZcqAoC4LbKsWVf7RTFTvtKZeeUy2CBpfmOdNNcRBYlta40VVcjZNbTQeZiEqK86zXf187o2zIxh6sLq9wJl8XEX2C9yMwc'
@@ -12,3 +21,22 @@ export const DOWNLOAD_KEY = 'oCrYR0rX5yokG8iaJwK80Qcd57gqds7O'
 // Password the super admin must type to approve pending changes (publish them to the view page).
 // Server-only, like DOWNLOAD_KEY. A Cloudflare secret APPROVE_PASSWORD, if set, takes priority.
 export const APPROVE_KEY = 'swwQ1oEixZ4k1XYziF7uuua1IozOAcyE'
+
+// ---- Per family (src/families.ts): each dòng họ has its own management pages and passwords ----
+// The first family keeps the paths and keys above, so existing links keep working.
+// (Families created on the SSA page get theirs from the server, worker/family-registry.ts.)
+export const FAMILY_ADMIN_PATHS: Record<string, FamilyAdminPaths> = {
+  'pham-thi': { admin: ADMIN_PATH, superAdmin: SUPER_ADMIN_PATH, contributor: CONTRIBUTOR_PATH },
+  'vo-thi': {
+    admin: '/vo-thi/CLP7CWB3wGTsFQuTYouEbG2UR6vcxRcR9C9keZiqFIvaDF46',
+    superAdmin: '/vo-thi/1ANlqNfUxV6zbEUBCnmdBhEgaoZcOVco3azrPpAPGxiaSdnA',
+    contributor: '/vo-thi/dong-gop',
+  },
+}
+
+// Server-only, like DOWNLOAD_KEY / APPROVE_KEY. Cloudflare secrets override them per family:
+// DOWNLOAD_PASSWORD / APPROVE_PASSWORD for the first family, DOWNLOAD_PASSWORD_VO_THI / APPROVE_PASSWORD_VO_THI, …
+export const FAMILY_KEYS: Record<string, { download: string; approve: string }> = {
+  'pham-thi': { download: DOWNLOAD_KEY, approve: APPROVE_KEY },
+  'vo-thi': { download: '0A7DKdDfEetJfaFHWKrmD9JnF2EHljNn', approve: 'cIOHoTdSOoKejTtaPNEetdzWzIDdVuBr' },
+}

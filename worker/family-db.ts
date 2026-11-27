@@ -1,27 +1,66 @@
 // /api/family-db handlers: replace the Vite dev-server middleware for /api/family-db in production.
 // Storage: Workers KV namespace bound as FAMILY_DB_KV. If KV is empty (or not bound), GET falls back
 // to the bundled src/data/family-db.json so the site still loads.
+// Several dòng họ (src/families.ts): ?family=<slug> picks one. The first family uses the KV key
+// "family-db" (as before), the others "family-db:<slug>" and start from an empty seed. Families the SSA
+// created are looked up in the registry (worker/family-registry.ts, KV key "families").
 import seedDatabase from '../src/data/family-db.json'
-import { APPROVE_KEY, DOWNLOAD_KEY } from '../src/admin-paths'
 import { DEFAULT_LUNAR_EVENTS, isValidLunarEventList } from '../src/utils/lunar-events'
 import { DEFAULT_LOI_NGO, isValidLoiNgo } from '../src/data/loi-ngo'
+import {
+  DEFAULT_FAMILY,
+  cleanBranding,
+  createSeedDatabase,
+  familySuffix,
+  isValidBranding,
+  type FamilyBranding,
+  type FamilyConfig,
+} from '../src/families'
+import { familyPasswords, getFamily, type RegistryStore, type SecretLookup } from './family-registry'
 
 interface KVNamespaceLike {
   get(key: string): Promise<string | null>
   put(key: string, value: string): Promise<void>
 }
 
-interface Env {
+export interface Env {
   FAMILY_DB_KV?: KVNamespaceLike
-  /** Worker secret required to download the JSON file (npx wrangler secret put DOWNLOAD_PASSWORD). */
-  DOWNLOAD_PASSWORD?: string
-  /** Optional Worker secret overriding APPROVE_KEY. */
-  APPROVE_PASSWORD?: string
+  /**
+   * Optional Worker secrets overriding the stored keys, per family: DOWNLOAD_PASSWORD / APPROVE_PASSWORD
+   * (first family), DOWNLOAD_PASSWORD_VO_THI / APPROVE_PASSWORD_VO_THI, …; SSA_PASSWORD for the SSA page.
+   */
+  [secret: string]: unknown
 }
 
 type Context = { request: Request; env: Env }
 
-const KV_KEY = 'family-db'
+export const REGISTRY_KV_KEY = 'families'
+
+export const registryStore = (env: Env): RegistryStore => ({
+  get: async () => (env.FAMILY_DB_KV ? env.FAMILY_DB_KV.get(REGISTRY_KV_KEY) : null),
+  put: async (value) => {
+    if (!env.FAMILY_DB_KV) throw new Error('Chưa cấu hình lưu trữ KV (FAMILY_DB_KV).')
+    await env.FAMILY_DB_KV.put(REGISTRY_KV_KEY, value)
+  },
+})
+
+export const secretLookup = (env: Env): SecretLookup => (name) => {
+  const value = env[name]
+  return typeof value === 'string' ? value : ''
+}
+
+/** The family named by ?family= (none = the first family, for older clients); undefined if unknown. */
+const familyOf = async (request: Request, env: Env): Promise<FamilyConfig | undefined> => {
+  const slug = new URL(request.url).searchParams.get('family')
+  return slug === null ? DEFAULT_FAMILY : getFamily(registryStore(env), slug)
+}
+
+const kvKey = (family: FamilyConfig): string => `family-db${familySuffix(family, ':')}`
+
+const seedFor = (family: FamilyConfig): Record<string, unknown> =>
+  (family.slug === DEFAULT_FAMILY.slug ? seedDatabase : createSeedDatabase(family)) as Record<string, unknown>
+
+const UNKNOWN_FAMILY = 'Không tìm thấy dòng họ.'
 
 const json = (status: number, payload: unknown): Response =>
   new Response(JSON.stringify(payload), {
@@ -67,7 +106,8 @@ const isValidSettings = (value: unknown): boolean => {
     ['showBirthDate', 'showDeathDate', 'showSpouse', 'showViewDetail', 'showDateInfo', 'showMemorialPlace'].every((k) => isOptionalBool(s[k])) &&
     (months === undefined || (typeof months === 'number' && Number.isInteger(months) && months >= 0 && months <= 12)) &&
     (s.lunarEvents === undefined || isValidLunarEventList(s.lunarEvents)) &&
-    (s.loiNgo === undefined || isValidLoiNgo(s.loiNgo))
+    (s.loiNgo === undefined || isValidLoiNgo(s.loiNgo)) &&
+    (s.branding === undefined || isValidBranding(s.branding))
   )
 }
 
@@ -93,10 +133,12 @@ const pick = (p: Record<string, unknown>) => ({
   pendingUpdatedAt: p.pendingUpdatedAt,
 })
 
-export const onRequestGet = async ({ env }: Context): Promise<Response> => {
+export const onRequestGet = async ({ request, env }: Context): Promise<Response> => {
+  const family = await familyOf(request, env)
+  if (!family) return json(404, { error: UNKNOWN_FAMILY })
   try {
-    const stored = env.FAMILY_DB_KV ? await env.FAMILY_DB_KV.get(KV_KEY) : null
-    const payload = (stored ? JSON.parse(stored) : seedDatabase) as Record<string, unknown>
+    const stored = env.FAMILY_DB_KV ? await env.FAMILY_DB_KV.get(kvKey(family)) : null
+    const payload = (stored ? JSON.parse(stored) : seedFor(family)) as Record<string, unknown>
     const error = validate(payload)
     if (error) return json(500, { error: `Dữ liệu family-db không hợp lệ: ${error}` })
     return json(200, pick(payload))
@@ -107,6 +149,8 @@ export const onRequestGet = async ({ env }: Context): Promise<Response> => {
 }
 
 export const onRequestPut = async ({ request, env }: Context): Promise<Response> => {
+  const family = await familyOf(request, env)
+  if (!family) return json(404, { error: UNKNOWN_FAMILY })
   if (!env.FAMILY_DB_KV) {
     return json(501, {
       error: 'Chưa cấu hình lưu trữ: hãy tạo KV namespace và khai báo binding FAMILY_DB_KV trong wrangler.toml.',
@@ -126,12 +170,13 @@ export const onRequestPut = async ({ request, env }: Context): Promise<Response>
   // Changing the approved data (members/settings) = approving. That needs the approval password;
   // ordinary edits only touch the pending copy and stay open to admins.
   try {
-    const stored = await env.FAMILY_DB_KV.get(KV_KEY)
-    const current = (stored ? JSON.parse(stored) : seedDatabase) as Record<string, unknown>
+    const stored = await env.FAMILY_DB_KV.get(kvKey(family))
+    const current = (stored ? JSON.parse(stored) : seedFor(family)) as Record<string, unknown>
     // Discarding the pending copy (Từ chối) is a super admin action too.
     if (changesApprovedData(current, payload) || discardsPending(current, payload)) {
       const given = request.headers.get('X-Approve-Password') ?? ''
-      if (!given || !(await passwordMatches(given, env.APPROVE_PASSWORD || APPROVE_KEY))) {
+      const expected = (await familyPasswords(registryStore(env), secretLookup(env), family)).approve
+      if (!given || !expected || !(await passwordMatches(given, expected))) {
         await new Promise((resolve) => setTimeout(resolve, 800))
         return json(401, { error: 'Sai mật khẩu phê duyệt.' })
       }
@@ -142,7 +187,7 @@ export const onRequestPut = async ({ request, env }: Context): Promise<Response>
   }
 
   try {
-    await env.FAMILY_DB_KV.put(KV_KEY, JSON.stringify(pick(payload)))
+    await env.FAMILY_DB_KV.put(kvKey(family), JSON.stringify(pick(payload)))
     return json(200, { ok: true })
   } catch (err) {
     const detail = err instanceof Error ? ` ${err.message}` : ''
@@ -180,6 +225,7 @@ const withDefaultSettings = (value: unknown): Record<string, unknown> => {
     notificationMonths: s.notificationMonths ?? 3,
     lunarEvents: s.lunarEvents ?? DEFAULT_LUNAR_EVENTS,
     loiNgo: s.loiNgo ?? DEFAULT_LOI_NGO,
+    branding: cleanBranding(s.branding as FamilyBranding | undefined),
   }
 }
 
@@ -208,9 +254,11 @@ const passwordMatches = async (given: string, expected: string): Promise<boolean
 }
 
 export const onRequestExport = async ({ request, env }: Context): Promise<Response> => {
-  const expected = env.DOWNLOAD_PASSWORD || DOWNLOAD_KEY
+  const family = await familyOf(request, env)
+  if (!family) return json(404, { error: UNKNOWN_FAMILY })
+  const expected = (await familyPasswords(registryStore(env), secretLookup(env), family)).download
   const given = request.headers.get('X-Download-Password') ?? ''
-  if (!given || !(await passwordMatches(given, expected))) {
+  if (!given || !expected || !(await passwordMatches(given, expected))) {
     // Small delay slows down password guessing.
     await new Promise((resolve) => setTimeout(resolve, 800))
     return json(401, { error: 'Sai mật khẩu.' })
@@ -222,6 +270,6 @@ export const onRequestExport = async ({ request, env }: Context): Promise<Respon
   }
 
   const headers = new Headers(response.headers)
-  headers.set('Content-Disposition', 'attachment; filename="family-db.json"')
+  headers.set('Content-Disposition', `attachment; filename="family-db${familySuffix(family, '-')}.json"`)
   return new Response(response.body, { status: 200, headers })
 }

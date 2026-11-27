@@ -1,18 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { DEFAULT_LOI_NGO, type LoiNgo } from '../data/loi-ngo'
+import { DEFAULT_FAMILY, familyStorageKey } from '../families'
 import { isHouseView } from '../view-style'
 
 /**
  * A closed lacquered double door over the family tree. Clicking the lock lifts its shackle, the two
  * doors swing open onto a page with the Lời ngỏ; "Vào xem gia phả" then shows the tree. Remembered for the browser session (not shown again on reload).
  */
-const props = withDefaults(defineProps<{ enabled?: boolean; loiNgo?: LoiNgo }>(), {
-  enabled: true,
-  loiNgo: () => DEFAULT_LOI_NGO,
+const props = withDefaults(
+  defineProps<{ enabled?: boolean; loiNgo?: LoiNgo; hanTitle?: string; title?: string }>(),
+  {
+    enabled: true,
+    loiNgo: () => DEFAULT_LOI_NGO,
+    hanTitle: DEFAULT_FAMILY.hanTitle,
+    title: DEFAULT_FAMILY.title,
+  },
+)
+
+// Lời ngỏ heading: "范氏家谱 · Phạm Thị Gia Phả" (the title in title case)
+const kicker = computed(() => {
+  const words = props.title.toLocaleLowerCase('vi').split(/\s+/).filter(Boolean)
+  const titleCase = words.map((word) => word.charAt(0).toLocaleUpperCase('vi') + word.slice(1)).join(' ')
+  return [props.hanTitle, titleCase].filter(Boolean).join(' · ')
 })
 
-const STORAGE_KEY = 'gia-pha-gate-open'
+// Each family's door is opened separately
+const STORAGE_KEY = familyStorageKey('gia-pha-gate-open', inject<string | undefined>('familySlug', undefined))
 const readOpened = (): boolean => {
   try {
     return sessionStorage.getItem(STORAGE_KEY) === '1'
@@ -117,7 +131,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     >
       <div class="scroll-rod" aria-hidden="true"></div>
       <div class="scroll-paper">
-        <p class="welcome-kicker">范氏家谱 · Phạm Thị Gia Phả</p>
+        <p class="welcome-kicker">{{ kicker }}</p>
         <h2 id="gate-welcome-title" class="welcome-title">Lời ngỏ</h2>
         <div class="welcome-divider" aria-hidden="true"><span>❖</span></div>
         <p v-for="(text, index) in props.loiNgo.paragraphs" :key="index" class="welcome-text">{{ text }}</p>
@@ -552,7 +566,8 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   flex-direction: column;
   align-items: center;
   gap: 0.6rem;
-  transform: translate(-50%, -38%);
+  /* `translate` (not `transform`): the global button:active press transform must not undo the centering */
+  translate: -50% -38%;
   padding: 0;
   border: 0;
   background: none;
@@ -718,7 +733,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   }
 
   .gate-lock {
-    transform: translate(-50%, -30%);
+    translate: -50% -30%;
     gap: 0.45rem;
   }
 
