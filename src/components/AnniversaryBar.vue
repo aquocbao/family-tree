@@ -194,11 +194,11 @@ const whenLabel = (daysLeft: number): string => {
   margin: 0 0 0.8rem;
   padding: 0.45rem 0.6rem 0.45rem 0.9rem;
   color: #f6e2a8;
-  background: linear-gradient(180deg, #8f2419, #6e1a14);
+  background: linear-gradient(180deg, var(--lac-8f2419, #8f2419), var(--lac-6e1a14, #6e1a14));
   border: 2px solid #c9a24a;
   border-radius: 10px;
   box-shadow:
-    inset 0 0 0 3px #6e1a14,
+    inset 0 0 0 3px var(--lac-6e1a14, #6e1a14),
     inset 0 0 0 4px rgba(241, 212, 138, 0.55),
     0 8px 18px rgba(60, 20, 8, 0.28);
   overflow: hidden;
@@ -304,7 +304,7 @@ const whenLabel = (daysLeft: number): string => {
 
 .item-tag--event {
   background: #c9a24a;
-  color: #5e130e;
+  color: var(--lac-5e130e, #5e130e);
 }
 
 .anniversary-item.is-soon {
@@ -329,7 +329,7 @@ button.anniversary-item:focus-visible {
 
 .anniversary-when.is-today {
   background: #c9a24a;
-  color: #5e130e;
+  color: var(--lac-5e130e, #5e130e);
   border-radius: 999px;
   padding: 0 0.45rem;
 }

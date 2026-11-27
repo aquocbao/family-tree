@@ -6,13 +6,21 @@
 // creates on its page (stored by the server, worker/family-registry.ts). The browser learns which
 // family/mode a URL is from /api/families/resolve, so no secret path is in the bundle.
 import { DEFAULT_LOI_NGO, type LoiNgo } from './data/loi-ngo'
+import { DEFAULT_THEME, isThemeId, isViewStyle, type ViewStyle } from './themes'
 
 /** What the public may know about a family (GET /api/families) */
 export interface FamilyInfo {
+  /** Fixed ID: names the data, passwords and browser keys (/api/family-db?family=<slug>). Never changes. */
   slug: string
+  /** Public đường dẫn: the page is /<path>. Starts equal to slug; the SSA may change it (old ones redirect). */
+  path: string
   title: string
   hanTitle: string
   contact: string
+  /** Color theme (src/themes.ts) */
+  theme: string
+  /** Default view style, until the reader picks one */
+  viewStyle: ViewStyle
 }
 
 export interface FamilyAdminPaths {
@@ -27,15 +35,24 @@ export type AppMode = 'view' | 'admin' | 'super-admin' | 'contributor'
 export type ResolvedPage =
   | { kind: 'family'; family: FamilyInfo; mode: AppMode; paths: Partial<FamilyAdminPaths> }
   | { kind: 'ssa' }
+  /** The private homepage (list of families, behind a password) */
+  | { kind: 'home' }
+  /** An old đường dẫn of a family: go to its current one */
+  | { kind: 'redirect'; to: string }
 
 export interface FamilyConfig {
-  /** In URLs and the API: /pham-thi, /api/family-db?family=pham-thi */
+  /** Fixed ID in the API and storage: /api/family-db?family=pham-thi */
   slug: string
+  /** Public đường dẫn (/<path>); the SSA may change it */
+  path: string
   /** Defaults for the name on the title plaque; super admin can change them in Settings (settings.branding) */
   title: string
   hanTitle: string
   /** Footer "liên hệ …" (empty = no contact line) */
   contact: string
+  /** Default color theme and view style (the SSA may change them: settings.branding) */
+  theme: string
+  viewStyle: ViewStyle
   /** Lời ngỏ used when the data has none, and by "Khôi phục mặc định" */
   defaultLoiNgo: LoiNgo
 }
@@ -52,16 +69,22 @@ export const genericLoiNgo = (surname: string): LoiNgo => ({
 export const FAMILIES: readonly FamilyConfig[] = [
   {
     slug: 'pham-thi',
+    path: 'pham-thi',
     title: 'PHẠM THỊ GIA PHẢ',
     hanTitle: '范氏家谱',
     contact: 'ông PHẠM THÀNH CÔNG',
+    theme: DEFAULT_THEME.id,
+    viewStyle: 'house',
     defaultLoiNgo: DEFAULT_LOI_NGO,
   },
   {
     slug: 'vo-thi',
+    path: 'vo-thi',
     title: 'VÕ THỊ GIA PHẢ',
     hanTitle: '武氏家谱',
     contact: '',
+    theme: 'ngoc-bich',
+    viewStyle: 'house',
     defaultLoiNgo: genericLoiNgo('VÕ'),
   },
 ]
@@ -73,12 +96,21 @@ export const DEFAULT_FAMILY = FAMILIES[0]
 export const findFamily = (slug: unknown): FamilyConfig | undefined =>
   typeof slug === 'string' ? FAMILIES.find((family) => family.slug === slug) : undefined
 
-export const toFamilyInfo = ({ slug, title, hanTitle, contact }: FamilyConfig): FamilyInfo => ({ slug, title, hanTitle, contact })
+export const toFamilyInfo = ({ slug, path, title, hanTitle, contact, theme, viewStyle }: FamilyConfig): FamilyInfo => ({
+  slug,
+  path,
+  title,
+  hanTitle,
+  contact,
+  theme,
+  viewStyle,
+})
 
 /** Full config of any family: a built-in one as defined above, a created one with a general Lời ngỏ. */
 export const familyFromInfo = (info: FamilyInfo): FamilyConfig => {
   const builtIn = findFamily(info.slug)
-  if (builtIn) return builtIn
+  // (a built-in family keeps its code defaults; only its đường dẫn comes from the server)
+  if (builtIn) return { ...builtIn, path: info.path || builtIn.path }
   // "VÕ THỊ GIA PHẢ" → "VÕ"
   const surname = info.title.trim().split(/\s+/)[0] || info.title
   return { ...info, defaultLoiNgo: genericLoiNgo(surname.toLocaleUpperCase('vi')) }
@@ -115,20 +147,27 @@ export const familyStorageKey = (base: string, slug: string | undefined): string
 export const familySecretName = (base: string, family: FamilyConfig): string =>
   family.slug === DEFAULT_FAMILY.slug ? base : `${base}_${family.slug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
 
-// ---- Name shown on the plaque (settings.branding), editable by the super admin ----
+// ---- Name and look shown (settings.branding): name editable by the super admin, all of it by the SSA ----
 export interface FamilyBranding {
   title?: string
   hanTitle?: string
   contact?: string
+  theme?: string
+  viewStyle?: ViewStyle
 }
 
 export const MAX_BRANDING_LINE = 120
+const BRANDING_TEXT_KEYS = ['title', 'hanTitle', 'contact'] as const
 
 export const isValidBranding = (value: unknown): value is FamilyBranding => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const v = value as Record<string, unknown>
-  return (['title', 'hanTitle', 'contact'] as const).every(
-    (key) => v[key] === undefined || (typeof v[key] === 'string' && (v[key] as string).length <= MAX_BRANDING_LINE),
+  return (
+    BRANDING_TEXT_KEYS.every(
+      (key) => v[key] === undefined || (typeof v[key] === 'string' && (v[key] as string).length <= MAX_BRANDING_LINE),
+    ) &&
+    (v.theme === undefined || isThemeId(v.theme)) &&
+    (v.viewStyle === undefined || isViewStyle(v.viewStyle))
   )
 }
 
@@ -136,18 +175,34 @@ export const isValidBranding = (value: unknown): value is FamilyBranding => {
 export const cleanBranding = (value: FamilyBranding | undefined): FamilyBranding | undefined => {
   if (!value) return undefined
   const out: FamilyBranding = {}
-  for (const key of ['title', 'hanTitle', 'contact'] as const) {
+  for (const key of BRANDING_TEXT_KEYS) {
     const text = value[key]?.trim()
     if (text) out[key] = text
   }
+  if (isThemeId(value.theme)) out.theme = value.theme
+  if (isViewStyle(value.viewStyle)) out.viewStyle = value.viewStyle
   return Object.keys(out).length ? out : undefined
 }
 
-/** What is shown: the saved name, or the family's default. */
+/** Only what differs from the family's defaults (what settings.branding stores) */
+export const brandingDiff = (family: FamilyConfig, shown: Required<FamilyBranding>): FamilyBranding | undefined => {
+  const out: FamilyBranding = {}
+  for (const key of BRANDING_TEXT_KEYS) {
+    const text = shown[key].trim()
+    if (text !== family[key]) out[key] = text
+  }
+  if (shown.theme !== family.theme) out.theme = shown.theme
+  if (shown.viewStyle !== family.viewStyle) out.viewStyle = shown.viewStyle
+  return cleanBranding(out)
+}
+
+/** What is shown: the saved name and look, or the family's defaults. */
 export const resolveBranding = (family: FamilyConfig, branding: FamilyBranding | undefined): Required<FamilyBranding> => ({
   title: branding?.title || family.title,
   hanTitle: branding?.hanTitle || family.hanTitle,
   contact: branding?.contact || family.contact,
+  theme: branding?.theme || family.theme,
+  viewStyle: branding?.viewStyle || family.viewStyle,
 })
 
 /** Seed data for a family with nothing stored yet. */

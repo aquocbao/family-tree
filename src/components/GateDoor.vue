@@ -230,7 +230,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   background:
     radial-gradient(circle at 9px 50%, #f3cf6e 0 5px, #9a6a1c 6px, transparent 7px) left center / 18px 18px no-repeat,
     radial-gradient(circle at 9px 50%, #f3cf6e 0 5px, #9a6a1c 6px, transparent 7px) right center / 18px 18px no-repeat,
-    linear-gradient(#8a3a1c, #5e1f0c 60%, #3e1306);
+    linear-gradient(#8a3a1c, var(--lac-5e1f0c, #5e1f0c) 60%, var(--lac-3e1306, #3e1306));
   box-shadow: 0 3px 6px rgba(40, 10, 4, 0.4);
   position: relative;
   z-index: 1;
@@ -264,7 +264,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
 }
 
 .welcome-divider {
@@ -304,7 +304,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   padding: 0.65rem 1.6rem;
   border: 2px solid #c9a24a;
   border-radius: 999px;
-  background: linear-gradient(#a3241a, #7e160f);
+  background: linear-gradient(var(--lac-a3241a, #a3241a), var(--lac-7e160f, #7e160f));
   color: #f6dfa0;
   font-family: 'Noto Serif', Georgia, serif;
   font-size: 1.05rem;
@@ -405,7 +405,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   border-radius: 6px 6px 0 0;
   background:
     url('/gia-pha-hoi-van.svg') repeat-x left 0 center / 26px 16px,
-    linear-gradient(#5a120c, #3e0b07);
+    linear-gradient(var(--lac-5a120c, #5a120c), var(--lac-3e0b07, #3e0b07));
   box-shadow:
     inset 0 -2px 0 #c9a24a,
     0 4px 10px rgba(40, 10, 4, 0.45);
@@ -427,10 +427,10 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   background:
     radial-gradient(circle at center, #f6d77c 0 3px, #9a6a1c 3.6px, transparent 4.5px) 0 0 / 46px 46px,
     linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 18%, transparent 82%, rgba(0, 0, 0, 0.28)),
-    linear-gradient(#a3241a, #7e160f 55%, #66110b);
+    linear-gradient(var(--lac-a3241a, #a3241a), var(--lac-7e160f, #7e160f) 55%, var(--lac-66110b, #66110b));
   border: 3px solid #c9a24a;
   box-shadow:
-    inset 0 0 0 6px #5a120c,
+    inset 0 0 0 6px var(--lac-5a120c, #5a120c),
     inset 0 0 0 8px #c9a24a,
     inset 0 0 40px rgba(0, 0, 0, 0.35);
   transition: transform 1.6s cubic-bezier(0.45, 0.05, 0.25, 1);
@@ -478,9 +478,9 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   position: relative;
   border: 2px solid #d9b45c;
   border-radius: 4px;
-  background: linear-gradient(#8f1d14, #741410);
+  background: linear-gradient(var(--lac-8f1d14, #8f1d14), var(--lac-741410, #741410));
   box-shadow:
-    inset 0 0 0 5px #6a130d,
+    inset 0 0 0 5px var(--lac-6a130d, #6a130d),
     inset 0 0 0 7px rgba(217, 180, 92, 0.75),
     0 3px 8px rgba(0, 0, 0, 0.35);
 }
@@ -713,7 +713,7 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
 
   .door-panel {
     box-shadow:
-      inset 0 0 0 3px #6a130d,
+      inset 0 0 0 3px var(--lac-6a130d, #6a130d),
       inset 0 0 0 4px rgba(217, 180, 92, 0.75),
       0 2px 5px rgba(0, 0, 0, 0.35);
   }
@@ -826,8 +826,8 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     linear-gradient(#3a200e, #3a200e) left 21px top 0 / 2px 18px no-repeat,
     linear-gradient(#3a200e, #3a200e) right 21px top 0 / 2px 18px no-repeat,
     /* lanterns */
-    radial-gradient(ellipse 21px 26px at 50% 50%, #ffd27a 0, #e2452c 45%, #a3241a 80%, transparent 82%) left 0 top 18px / 44px 56px no-repeat,
-    radial-gradient(ellipse 21px 26px at 50% 50%, #ffd27a 0, #e2452c 45%, #a3241a 80%, transparent 82%) right 0 top 18px / 44px 56px no-repeat;
+    radial-gradient(ellipse 21px 26px at 50% 50%, #ffd27a 0, #e2452c 45%, var(--lac-a3241a, #a3241a) 80%, transparent 82%) left 0 top 18px / 44px 56px no-repeat,
+    radial-gradient(ellipse 21px 26px at 50% 50%, #ffd27a 0, #e2452c 45%, var(--lac-a3241a, #a3241a) 80%, transparent 82%) right 0 top 18px / 44px 56px no-repeat;
   filter: drop-shadow(0 0 10px rgba(255, 170, 70, 0.55));
   transition: opacity 0.5s ease;
 }

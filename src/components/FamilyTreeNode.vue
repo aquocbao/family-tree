@@ -415,7 +415,7 @@ const toggleExpanded = async (): Promise<void> => {
 
 .spouse-line {
   width: 30px;
-  border-top: 2px solid #9b3a24;
+  border-top: 2px solid var(--lac-9b3a24, #9b3a24);
 }
 
 /* Moved sideways by FamilyTree so a split couple's children hang from the middle of the marriage line */
@@ -427,7 +427,7 @@ const toggleExpanded = async (): Promise<void> => {
   border: 1px solid #b8892f;
   border-radius: 999px;
   background: #fff8e6;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
   font-weight: 600;
   font-size: 0.85rem;
   padding: 0.2rem 0.8rem;
@@ -471,7 +471,7 @@ const toggleExpanded = async (): Promise<void> => {
   display: flex;
   justify-content: center;
   gap: 0.8rem;
-  border-top: 2px solid #9b3a24;
+  border-top: 2px solid var(--lac-9b3a24, #9b3a24);
 }
 
 /* FamilyTree draws this connector as one SVG line instead (see data-svg-stem) */
@@ -537,7 +537,7 @@ const toggleExpanded = async (): Promise<void> => {
   left: 50%;
   width: 0;
   height: 1rem;
-  border-left: 2px solid #9b3a24;
+  border-left: 2px solid var(--lac-9b3a24, #9b3a24);
   transform: translateX(-50%);
 }
 
@@ -552,7 +552,7 @@ const toggleExpanded = async (): Promise<void> => {
   left: 50%;
   width: 0;
   height: 1rem;
-  border-left: 2px solid #9b3a24;
+  border-left: 2px solid var(--lac-9b3a24, #9b3a24);
   transform: translateX(-50%);
 }
 

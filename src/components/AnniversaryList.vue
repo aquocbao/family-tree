@@ -154,7 +154,7 @@ const whenLabel = (daysLeft: number): string => {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
 }
 
 .list {
@@ -189,13 +189,13 @@ const whenLabel = (daysLeft: number): string => {
 }
 
 .row:focus-visible {
-  outline: 2px solid #9b3a24;
+  outline: 2px solid var(--lac-9b3a24, #9b3a24);
   outline-offset: 1px;
 }
 
 .row.is-soon {
   border-color: #c9a24a;
-  box-shadow: inset 3px 0 0 #9b3a24;
+  box-shadow: inset 3px 0 0 var(--lac-9b3a24, #9b3a24);
 }
 
 /* lunar date as a small red seal */
@@ -208,7 +208,7 @@ const whenLabel = (daysLeft: number): string => {
   width: 2.6rem;
   padding: 0.15rem 0;
   border-radius: 4px;
-  background: linear-gradient(180deg, #8f2419, #6e1a14);
+  background: linear-gradient(180deg, var(--lac-8f2419, #8f2419), var(--lac-6e1a14, #6e1a14));
   color: #f6e2a8;
   box-shadow: inset 0 0 0 1px rgba(241, 212, 138, 0.55);
 }
@@ -255,7 +255,7 @@ const whenLabel = (daysLeft: number): string => {
   font-size: 0.68rem;
   font-weight: 700;
   white-space: nowrap;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
   background: #fff8e6;
 }
 
@@ -266,12 +266,12 @@ const whenLabel = (daysLeft: number): string => {
 
 .row.is-event .row-date {
   background: #c9a24a;
-  color: #5e130e;
+  color: var(--lac-5e130e, #5e130e);
 }
 
 .row.is-today .row-when {
-  background: #9b3a24;
-  border-color: #9b3a24;
+  background: var(--lac-9b3a24, #9b3a24);
+  border-color: var(--lac-9b3a24, #9b3a24);
   color: #fff3d0;
 }
 

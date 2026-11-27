@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { themeVariables } from './themes'
+import { applyDefaultViewStyle, initViewStyle } from './view-style'
 import {
   MAX_BRANDING_LINE,
+  brandingDiff,
   cleanBranding,
   resolveBranding,
   type AppMode,
@@ -221,6 +224,23 @@ watch(
   },
   { immediate: true },
 )
+// The family's look (SSA): color theme as CSS variables on <html>, so every part of the page (and the
+// header, gate, tree, dialogs) follows; default view style until the reader picks one.
+initViewStyle(family.slug, shownBranding.value.viewStyle)
+watch(() => shownBranding.value.viewStyle, applyDefaultViewStyle)
+let themeVariableNames: string[] = []
+watch(
+  () => shownBranding.value.theme,
+  (theme) => {
+    const root = document.documentElement
+    themeVariableNames.forEach((name) => root.style.removeProperty(name))
+    const vars = themeVariables(theme)
+    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value))
+    themeVariableNames = Object.keys(vars)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => themeVariableNames.forEach((name) => document.documentElement.style.removeProperty(name)))
 const hasLoadedDatabase = ref(false)
 const suppressSettingsSync = ref(false)
 // Câu đối ca ngợi đức tổ và gia đạo hưng thịnh (read top → bottom).
@@ -1130,7 +1150,7 @@ const setMode = (nextMode: AppMode): void => {
         ? familyPaths.value.superAdmin
         : nextMode === 'contributor'
           ? familyPaths.value.contributor
-          : `/${family.slug}`
+          : `/${family.path}`
   void router.push(nextPath)
 }
 
@@ -1374,12 +1394,9 @@ function resetBrandingDraft(): void {
 }
 
 /** Only what differs from the family's defaults is stored, so the defaults can still change later. */
+// (the theme and view style are the SSA's: kept as they are)
 const brandingFromDraft = (draft: BrandingDraft): FamilyBranding | undefined =>
-  cleanBranding({
-    title: draft.title.trim() === family.title ? '' : draft.title,
-    hanTitle: draft.hanTitle.trim() === family.hanTitle ? '' : draft.hanTitle,
-    contact: draft.contact.trim() === family.contact ? '' : draft.contact,
-  })
+  brandingDiff(family, { ...shownBranding.value, title: draft.title, hanTitle: draft.hanTitle, contact: draft.contact })
 
 const brandingDirty = computed(
   () => JSON.stringify(brandingFromDraft(brandingDraft.value)) !== JSON.stringify(cleanBranding(branding.value)),
@@ -1387,7 +1404,7 @@ const brandingDirty = computed(
 
 const restoreDefaultBranding = (): void => {
   brandingMessage.value = ''
-  brandingDraft.value = { title: family.title, hanTitle: family.hanTitle, contact: family.contact }
+  brandingDraft.value = { ...shownBranding.value, title: family.title, hanTitle: family.hanTitle, contact: family.contact }
 }
 
 const saveBranding = async (): Promise<void> => {
@@ -2121,7 +2138,7 @@ onMounted(async () => {
 
 .footer-contact strong {
   font-style: normal;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
 }
 
 .footer-version {
@@ -2152,13 +2169,13 @@ onMounted(async () => {
   padding: calc(var(--stripe-h) + 10px) var(--app-pad-x) 16px;
   background:
     url('/gia-pha-hoi-van.svg') repeat-x left 0 top 10px / 32px 20px,
-    linear-gradient(#6e1a14, #6e1a14) no-repeat left top / 100% var(--stripe-h),
+    linear-gradient(var(--lac-6e1a14, #6e1a14), var(--lac-6e1a14, #6e1a14)) no-repeat left top / 100% var(--stripe-h),
     url('/gia-pha-hoa-van.svg') repeat center top / 240px 240px,
     url('/gia-pha-bg.svg') repeat 0 0 / 480px 480px,
     #efe1c2;
   border-bottom: 2px solid #c9a24a;
   box-shadow:
-    0 1px 0 #7d1b14,
+    0 1px 0 var(--lac-7d1b14, #7d1b14),
     0 8px 14px -6px rgba(60, 25, 8, 0.35);
 }
 
@@ -2167,7 +2184,7 @@ onMounted(async () => {
     --stripe-h: 27px;
     background:
       url('/gia-pha-hoi-van.svg') repeat-x left 0 top 6px / 24px 15px,
-      linear-gradient(#6e1a14, #6e1a14) no-repeat left top / 100% var(--stripe-h),
+      linear-gradient(var(--lac-6e1a14, #6e1a14), var(--lac-6e1a14, #6e1a14)) no-repeat left top / 100% var(--stripe-h),
       url('/gia-pha-hoa-van.svg') repeat center top / 170px 170px,
       url('/gia-pha-bg.svg') repeat 0 0 / 480px 480px,
       #efe1c2;
@@ -2208,11 +2225,11 @@ onMounted(async () => {
   text-align: center;
   color: #f1d48a;
   background:
-    radial-gradient(ellipse at 50% 30%, #a3291d 0%, #7d1b14 60%, #5e130e 100%);
+    radial-gradient(ellipse at 50% 30%, var(--lac-a3291d, #a3291d) 0%, var(--lac-7d1b14, #7d1b14) 60%, var(--lac-5e130e, #5e130e) 100%);
   border: 3px solid #c9a24a;
   border-radius: 6px;
   box-shadow:
-    inset 0 0 0 5px #7d1b14,
+    inset 0 0 0 5px var(--lac-7d1b14, #7d1b14),
     inset 0 0 0 6px rgba(241, 212, 138, 0.7),
     0 10px 24px rgba(60, 20, 8, 0.35);
 }
@@ -2382,7 +2399,7 @@ onMounted(async () => {
 }
 
 .review-change--removed > strong {
-  color: #a3241a;
+  color: var(--lac-a3241a, #a3241a);
 }
 
 .approve-btn {
@@ -2555,11 +2572,11 @@ onMounted(async () => {
   text-shadow: 0 1px 0 rgba(40, 8, 4, 0.6);
   background:
     radial-gradient(circle at 50% 8%, rgba(255, 220, 150, 0.18), transparent 40%),
-    linear-gradient(90deg, #7a1810, #a52a1c 30%, #a52a1c 70%, #7a1810);
+    linear-gradient(90deg, var(--lac-7a1810, #7a1810), var(--lac-a52a1c, #a52a1c) 30%, var(--lac-a52a1c, #a52a1c) 70%, var(--lac-7a1810, #7a1810));
   border: 2px solid #c9a24a;
   border-radius: 3px;
   box-shadow:
-    inset 0 0 0 3px #8a1f15,
+    inset 0 0 0 3px var(--lac-8a1f15, #8a1f15),
     inset 0 0 0 4px rgba(241, 212, 138, 0.6),
     0 10px 22px rgba(50, 15, 5, 0.35);
   user-select: none;
@@ -3579,7 +3596,7 @@ onMounted(async () => {
   place-items: center;
   border: 2px solid #c9a24a;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #a8341f, #6e1a14);
+  background: radial-gradient(circle at 35% 30%, var(--lac-a8341f, #a8341f), var(--lac-6e1a14, #6e1a14));
   color: #fbecd0;
   font-size: 1.3rem;
   font-weight: 700;

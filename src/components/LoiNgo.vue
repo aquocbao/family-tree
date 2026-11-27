@@ -50,7 +50,7 @@ summary::-webkit-details-marker {
 }
 
 summary:focus-visible {
-  outline: 2px solid #9b3a24;
+  outline: 2px solid var(--lac-9b3a24, #9b3a24);
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -61,7 +61,7 @@ summary:focus-visible {
   font-size: 1.25rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
 }
 
 .loi-ngo-teaser {
@@ -76,7 +76,7 @@ summary:focus-visible {
 .loi-ngo-hint {
   font-size: 0.8rem;
   font-weight: 600;
-  color: #9b3a24;
+  color: var(--lac-9b3a24, #9b3a24);
 }
 
 .loi-ngo-hint::before {

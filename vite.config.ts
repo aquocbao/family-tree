@@ -15,7 +15,7 @@ import {
   type FamilyBranding,
   type FamilyConfig,
 } from './src/families'
-import { familyPasswords, getFamily, handleFamiliesApi, type RegistryStore } from './worker/family-registry'
+import { familyPasswords, getFamily, handleFamiliesApi, type FamilyDbStore, type RegistryStore } from './worker/family-registry'
 
 // One JSON file per dòng họ: src/data/family-db.json (first family), src/data/family-db.<slug>.json (others)
 const dbFilePathOf = (family: FamilyConfig): string =>
@@ -224,6 +224,30 @@ const familyDbPlugin = (env: Record<string, string>) => {
     const passwords = await familyPasswords(registryStore, secrets, family)
     return base === 'DOWNLOAD_PASSWORD' ? passwords.download : passwords.approve
   }
+  // One family's JSON file, for the SSA (worker/family-registry.ts)
+  const dbStore: FamilyDbStore = {
+    read: async (family) => {
+      try {
+        return JSON.parse(normalizeJsonText(await fs.readFile(dbFilePathOf(family), 'utf8'))) as Record<string, unknown>
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        return (family.slug === DEFAULT_FAMILY.slug ? createDefaultDatabase() : createSeedDatabase(family)) as Record<string, unknown>
+      }
+    },
+    write: async (family, data) => {
+      const { members, settings, pendingMembers, pendingSettings, pendingUpdatedAt } = data
+      writeQueue = writeQueue
+        .catch(() => undefined)
+        .then(() =>
+          fs.writeFile(
+            dbFilePathOf(family),
+            `${JSON.stringify({ members, settings, pendingMembers, pendingSettings, pendingUpdatedAt }, null, 2)}\n`,
+            'utf8',
+          ),
+        )
+      await writeQueue
+    },
+  }
 
   return {
     name: 'family-db-api',
@@ -265,6 +289,7 @@ const familyDbPlugin = (env: Record<string, string>) => {
           text: () => readRequestBody(req),
         },
         registryStore,
+        dbStore,
         secrets,
       )
         .then((result) =>

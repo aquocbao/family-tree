@@ -16,7 +16,7 @@ import {
   type FamilyBranding,
   type FamilyConfig,
 } from '../src/families'
-import { familyPasswords, getFamily, type RegistryStore, type SecretLookup } from './family-registry'
+import { familyPasswords, getFamily, type FamilyDbStore, type RegistryStore, type SecretLookup } from './family-registry'
 
 interface KVNamespaceLike {
   get(key: string): Promise<string | null>
@@ -131,6 +131,18 @@ const pick = (p: Record<string, unknown>) => ({
   pendingMembers: p.pendingMembers,
   pendingSettings: p.pendingSettings,
   pendingUpdatedAt: p.pendingUpdatedAt,
+})
+
+/** One family's stored database, for the SSA (worker/family-registry.ts) */
+export const familyDbStore = (env: Env): FamilyDbStore => ({
+  read: async (family) => {
+    const stored = env.FAMILY_DB_KV ? await env.FAMILY_DB_KV.get(kvKey(family)) : null
+    return (stored ? JSON.parse(stored) : seedFor(family)) as Record<string, unknown>
+  },
+  write: async (family, data) => {
+    if (!env.FAMILY_DB_KV) throw new Error('Chưa cấu hình lưu trữ KV (FAMILY_DB_KV).')
+    await env.FAMILY_DB_KV.put(kvKey(family), JSON.stringify(pick(data)))
+  },
 })
 
 export const onRequestGet = async ({ request, env }: Context): Promise<Response> => {

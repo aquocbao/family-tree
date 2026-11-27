@@ -448,7 +448,7 @@ const formatDate = (value?: string): string => {
 }
 
 .lineage.is-chosen:hover {
-  background: #7e1f14;
+  background: var(--lac-7e1f14, #7e1f14);
 }
 
 .default-member {

@@ -2368,8 +2368,8 @@ onBeforeUnmount(() => {
     12px 100%,
     480px 480px;
   /* leather cover */
-  border: 14px solid #6a1a12;
-  border-image: linear-gradient(160deg, #8a2a1c, #4e110b 45%, #6a1a12 55%, #8a2a1c) 1;
+  border: 14px solid var(--lac-6a1a12, #6a1a12);
+  border-image: linear-gradient(160deg, var(--lac-8a2a1c, #8a2a1c), var(--lac-4e110b, #4e110b) 45%, var(--lac-6a1a12, #6a1a12) 55%, var(--lac-8a2a1c, #8a2a1c)) 1;
   border-radius: 6px;
   padding: 1.75rem 2.4rem 2rem;
   overflow-x: auto;
@@ -2377,7 +2377,7 @@ onBeforeUnmount(() => {
     inset 0 0 0 1px rgba(60, 25, 8, 0.45),
     inset 0 0 50px rgba(120, 70, 20, 0.2),
     0 0 0 2px #c9a24a,
-    0 0 0 4px #4e110b,
+    0 0 0 4px var(--lac-4e110b, #4e110b),
     0 18px 36px rgba(50, 20, 6, 0.38),
     0 4px 0 6px rgba(60, 25, 8, 0.25);
 }
@@ -2512,7 +2512,7 @@ onBeforeUnmount(() => {
 
 .inlaw-links path {
   fill: none;
-  stroke: #9b3a24;
+  stroke: var(--lac-9b3a24, #9b3a24);
   stroke-width: 2;
 }
 
@@ -2636,9 +2636,9 @@ onBeforeUnmount(() => {
 }
 
 .saved-lineage.is-active {
-  border-color: #9b3a24;
+  border-color: var(--lac-9b3a24, #9b3a24);
   background: #fbe3c4;
-  box-shadow: 0 0 0 1px #9b3a24;
+  box-shadow: 0 0 0 1px var(--lac-9b3a24, #9b3a24);
 }
 
 .saved-lineage button {
@@ -2671,7 +2671,7 @@ onBeforeUnmount(() => {
 }
 
 .saved-lineage-remove:hover {
-  color: #a3241a;
+  color: var(--lac-a3241a, #a3241a);
 }
 
 .full-view-active {
@@ -2718,13 +2718,13 @@ onBeforeUnmount(() => {
 }
 
 .tools-toggle.is-open {
-  background: #7a1d16;
-  border-color: #7a1d16;
+  background: var(--lac-7a1d16, #7a1d16);
+  border-color: var(--lac-7a1d16, #7a1d16);
   color: #fff3d0;
 }
 
 .tools-toggle.is-open:hover {
-  background: #8f2419;
+  background: var(--lac-8f2419, #8f2419);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2752,7 +2752,7 @@ onBeforeUnmount(() => {
   padding: 0 0.3rem;
   font-size: 0.8rem;
   font-weight: 700;
-  color: #8b1d12;
+  color: var(--lac-8b1d12, #8b1d12);
 }
 
 .print-scope {
@@ -2974,7 +2974,7 @@ onBeforeUnmount(() => {
   border: 1px solid #b8892f;
   border-radius: 50%;
   background: #fff8e6;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
   font-family: inherit;
   font-size: 1.15rem;
   font-weight: 700;
@@ -2985,14 +2985,14 @@ onBeforeUnmount(() => {
 }
 
 .tree-close:hover {
-  background: #9b3a24;
-  border-color: #7a1d16;
+  background: var(--lac-9b3a24, #9b3a24);
+  border-color: var(--lac-7a1d16, #7a1d16);
   color: #fff8e6;
   transform: rotate(90deg);
 }
 
 .tree-close:focus-visible {
-  outline: 2px solid #7a1d16;
+  outline: 2px solid var(--lac-7a1d16, #7a1d16);
   outline-offset: 2px;
 }
 
@@ -3019,7 +3019,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #7a1d16;
+  color: var(--lac-7a1d16, #7a1d16);
 }
 
 .tree-block-title::before,
@@ -3063,7 +3063,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-weight: 700;
   font-size: 1rem;
-  color: #8b1d12;
+  color: var(--lac-8b1d12, #8b1d12);
 }
 
 .tree-stats .stat--living dd {

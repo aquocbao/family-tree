@@ -4,8 +4,13 @@ import type { FamilyAdminPaths } from './families'
 
 // SSA (super super admin): creates new gia phả. Its page and the password it must type.
 // A Cloudflare secret SSA_PASSWORD, if set, takes priority over SSA_KEY.
-export const SSA_PATH = '/WAYE4jLcJjrbALHZpbqjimkDn3oHopic0A3tGSIG5xh5qzHz'
+export const SSA_PATH = '/6ggMhrbDuAOuWMUvfEC3IMhYKNznyJUnE27mA7y7vh6P629pPznRjAgvZNA3Rvhn1GNZZJkRwkAoWCPlSwMtKdXmRExJ0hZ6gk73vg5pNr68qHffQyOedwdv7tdIRuAu'
 export const SSA_KEY = 'hi99hiUKfgDfljPsqYype8eGLLVAP6mB'
+
+// Private homepage: the list of all gia phả (the site root "/" only shows a small game).
+// A Cloudflare secret HOME_PASSWORD, if set, takes priority over HOME_KEY.
+export const HOME_PATH = '/nuNZ63cjPEMKoeAeCxetFmSj0isrCfbMUdNMi7HH'
+export const HOME_KEY = '0hVa5TvlylnZGDs6n31EeI16'
 
 // Secret paths for the management pages (the old /admin and /super-admin no longer work).
 export const ADMIN_PATH = '/Nwd4aJiepNwDiD9BmRNrHnbYVqcGqqoyrLOW5r4h51RKMCf5JsTV2Z8gZQMWIkqUggsh0I47iXpeG6ATXUCYoGbWrvtucAKP'

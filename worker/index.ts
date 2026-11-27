@@ -1,6 +1,14 @@
 // Cloudflare Worker entry: serves /api/family-db and /api/families, and hands everything else to the
 // static assets (Vite build in ./dist).
-import { onRequestExport, onRequestGet, onRequestPut, registryStore, secretLookup, type Env as FamilyDbEnv } from './family-db'
+import {
+  familyDbStore,
+  onRequestExport,
+  onRequestGet,
+  onRequestPut,
+  registryStore,
+  secretLookup,
+  type Env as FamilyDbEnv,
+} from './family-db'
 import { handleFamiliesApi } from './family-registry'
 
 interface Env extends FamilyDbEnv {
@@ -22,6 +30,7 @@ export default {
             text: () => request.text(),
           },
           registryStore(env),
+          familyDbStore(env),
           secretLookup(env),
         )
         if (result) {
