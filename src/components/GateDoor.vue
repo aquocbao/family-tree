@@ -30,7 +30,8 @@ const kicker = computed(() => {
 
 // ms of the first move and of the opening, per first page
 const ENTRANCE_TIMING: Record<Entrance, [number, number]> = {
-  door: [550, 1500],
+  // the doors swing in 1.6 s; the visitor walks in through them, so the Lời ngỏ waits for them to enter
+  door: [550, 2200],
   book: [300, 1400],
   scroll: [450, 1350],
   seal: [480, 850],
@@ -161,6 +162,8 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     <Transition name="doors-fade">
     <div v-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'door'" class="gate-doors">
       <div class="gate-beam" aria-hidden="true"></div>
+      <!-- seen through the open doors: the path the visitor walks along -->
+      <div class="visitor-path" aria-hidden="true"></div>
       <div class="door door--left" aria-hidden="true">
         <div class="door-panel door-panel--top"><span class="door-glyph"><span class="glyph-han">家</span><span class="glyph-reading">Gia</span></span></div>
         <div class="door-panel door-panel--bottom"></div>
@@ -189,6 +192,66 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
         </svg>
         <span class="lock-text">Nhấn vào khóa để mở gia phả</span>
       </button>
+
+      <!-- a visitor in áo dài and khăn đóng waits before the doors (seen from behind), then walks in -->
+      <div class="visitor" aria-hidden="true">
+        <svg class="visitor-figure" viewBox="0 0 60 124">
+          <defs>
+            <linearGradient id="visitor-ao" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" style="stop-color: var(--visitor-ao-1, var(--lac-a3241a, #a3241a))" />
+              <stop offset="0.55" style="stop-color: var(--visitor-ao-2, var(--lac-7e160f, #7e160f))" />
+              <stop offset="1" style="stop-color: var(--visitor-ao-3, var(--lac-3e0b07, #3e0b07))" />
+            </linearGradient>
+            <linearGradient id="visitor-sleeve" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" style="stop-color: var(--visitor-sleeve-1, var(--lac-8f1d14, #8f1d14))" />
+              <stop offset="1" style="stop-color: var(--visitor-sleeve-2, var(--lac-5a120c, #5a120c))" />
+            </linearGradient>
+            <linearGradient id="visitor-pants" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#fffaf0" />
+              <stop offset="1" stop-color="#d8c9a8" />
+            </linearGradient>
+            <radialGradient id="visitor-khan" cx="0.38" cy="0.3" r="0.8">
+              <stop offset="0" stop-color="#4a4160" />
+              <stop offset="1" stop-color="#14101f" />
+            </radialGradient>
+            <radialGradient id="visitor-hair" cx="0.4" cy="0.35" r="0.75">
+              <stop offset="0" stop-color="#4a3424" />
+              <stop offset="1" stop-color="#140c06" />
+            </radialGradient>
+          </defs>
+          <ellipse class="visitor-shadow" cx="30" cy="119" rx="17" ry="4" />
+          <g class="visitor-leg visitor-leg--left">
+            <rect x="21" y="84" width="8" height="30" rx="3" fill="url(#visitor-pants)" />
+            <rect x="20" y="111" width="10" height="6" rx="3" fill="#2a1a10" />
+          </g>
+          <g class="visitor-leg visitor-leg--right">
+            <rect x="31" y="84" width="8" height="30" rx="3" fill="url(#visitor-pants)" />
+            <rect x="30" y="111" width="10" height="6" rx="3" fill="#2a1a10" />
+          </g>
+          <g class="visitor-body">
+            <g class="visitor-arm visitor-arm--left">
+              <path d="M19 36 Q12 50 13 67 L18.5 67 Q18.5 52 23 41 Z" fill="url(#visitor-sleeve)" />
+              <circle cx="15.7" cy="69" r="3" fill="#e2ac80" />
+            </g>
+            <g class="visitor-arm visitor-arm--right">
+              <path d="M41 36 Q48 50 47 67 L41.5 67 Q41.5 52 37 41 Z" fill="url(#visitor-sleeve)" />
+              <circle cx="44.3" cy="69" r="3" fill="#c98f63" />
+            </g>
+            <!-- áo dài: long tunic, back seam and a soft gold collar -->
+            <path d="M19 34 Q30 30 41 34 L44 60 L47 97 Q30 101 13 97 L16 60 Z" fill="url(#visitor-ao)" />
+            <path d="M30 35 L30 98" stroke="rgba(0, 0, 0, 0.2)" stroke-width="1" />
+            <path d="M13 97 Q30 101 47 97" fill="none" stroke="#c9a24a" stroke-width="1.2" opacity="0.8" />
+            <rect x="26" y="27" width="8" height="8" rx="2" fill="#c98f63" />
+            <path d="M23.5 33.5 Q30 31 36.5 33.5" fill="none" stroke="#e2b34d" stroke-width="1.6" stroke-linecap="round" />
+            <!-- head from behind: ears, hair and the khăn đóng -->
+            <ellipse cx="19.6" cy="19.5" rx="2.2" ry="3.2" fill="#d9a173" />
+            <ellipse cx="40.4" cy="19.5" rx="2.2" ry="3.2" fill="#c98f63" />
+            <circle cx="30" cy="19" r="10" fill="url(#visitor-hair)" />
+            <ellipse cx="30" cy="12.5" rx="11.5" ry="7" fill="url(#visitor-khan)" />
+            <path d="M19.5 12 Q30 6 40.5 12 M19 15 Q30 9.5 41 15" fill="none" stroke="rgba(255, 255, 255, 0.16)" stroke-width="1" />
+          </g>
+        </svg>
+      </div>
     </div>
     <!-- entrance = 'book': a thread-bound gia phả book; the whole book is the button -->
     <div v-else-if="shown !== 'open' && shown !== 'welcome' && props.entrance === 'book'" class="gate-book">
@@ -715,6 +778,155 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
 
 .gate--unlocking .lock-icon {
   animation: lock-shake 0.45s ease;
+}
+
+/* ---- the visitor: waits below the lock, walks in once the doors open ---- */
+.visitor {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 3%;
+  width: clamp(46px, 6.2vw, 80px);
+  translate: -50% 0;
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+
+/* on the lacquered doors a family-colored áo dài would vanish: a gold one there (wooden doors keep the family color) */
+.gate:not(.gate--house) .visitor {
+  --visitor-ao-1: #f6e3b0;
+  --visitor-ao-2: #d9b45c;
+  --visitor-ao-3: #8a5f1a;
+  --visitor-sleeve-1: #e8c97a;
+  --visitor-sleeve-2: #9a6a1c;
+}
+
+.visitor-figure {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 4px 6px rgba(40, 10, 4, 0.3));
+}
+
+.visitor-shadow {
+  fill: rgba(40, 20, 5, 0.32);
+}
+
+.visitor-body,
+.visitor-leg,
+.visitor-arm {
+  transform-box: fill-box;
+}
+
+/* waiting: breathing slowly */
+.visitor-body {
+  transform-origin: bottom center;
+  animation: visitor-breathe 3.2s ease-in-out infinite;
+}
+
+.visitor-leg,
+.visitor-arm {
+  transform-origin: top center;
+}
+
+/* the doors open: one step back while they swing, then walking into the light, smaller and smaller */
+.gate--opening .visitor {
+  animation: visitor-enter 2.1s cubic-bezier(0.45, 0.05, 0.4, 1) both;
+}
+
+.gate--opening .visitor-body {
+  animation: visitor-bob 0.24s ease-in-out infinite alternate;
+}
+
+.gate--opening .visitor-leg--left {
+  animation: visitor-step 0.48s ease-in-out infinite;
+}
+
+.gate--opening .visitor-leg--right {
+  animation: visitor-step 0.48s ease-in-out -0.24s infinite;
+}
+
+.gate--opening .visitor-arm--left {
+  animation: visitor-swing 0.48s ease-in-out infinite alternate;
+}
+
+.gate--opening .visitor-arm--right {
+  animation: visitor-swing 0.48s ease-in-out -0.48s infinite alternate-reverse;
+}
+
+.doors-fade-leave-active .visitor {
+  opacity: 0;
+}
+
+@keyframes visitor-breathe {
+  50% {
+    transform: scaleY(1.015);
+  }
+}
+
+@keyframes visitor-enter {
+  0%,
+  12% {
+    bottom: 3%;
+    scale: 1;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  /* to the far end of the path, on the ground (not into the sky) */
+  100% {
+    bottom: 19%;
+    scale: 0.32;
+    opacity: 0;
+  }
+}
+
+/* an earth path narrowing toward the hills; appears as the doors open */
+.visitor-path {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 34%;
+  height: 22%;
+  translate: -50% 0;
+  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 14px, rgba(120, 80, 30, 0.1) 14px 16px),
+    linear-gradient(180deg, #e3d2a4, #c9b07a);
+  opacity: 0;
+  transition: opacity 0.8s ease 0.35s;
+}
+
+.gate--opening .visitor-path,
+.doors-fade-leave-active .visitor-path {
+  opacity: 1;
+}
+
+@keyframes visitor-bob {
+  to {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes visitor-step {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px) scaleY(0.92);
+  }
+}
+
+@keyframes visitor-swing {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
 }
 
 .gate--opening .gate-lock {
@@ -1490,6 +1702,11 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
     background-size: 30px 30px, auto, auto;
   }
 
+  .visitor {
+    width: 42px;
+    bottom: 2%;
+  }
+
   /* narrow doors: the knockers would sit under the lock and its label */
   .door-ring {
     display: none;
@@ -1752,7 +1969,8 @@ onBeforeUnmount(() => timers.forEach((id) => clearTimeout(id)))
   .seal-body,
   .seal-stamp,
   .seal-stamp::after,
-  .modern-card {
+  .modern-card,
+  .visitor-body {
     transition: none;
     animation: none;
   }
